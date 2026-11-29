@@ -514,6 +514,12 @@ export function ProgressFeature() {
         <PageHeader
           title="Progress"
           subtitle="Record children's progress through the curriculum."
+          actions={
+            <DailyReportsPanel
+              refreshKey={store.recentUpdates.length}
+              classroomId={selectedClassroomId ?? cp.classroomId}
+            />
+          }
         />
         {classrooms.length > 1 && (
           <div style={{ padding: "4px 16px 0" }}>
@@ -866,7 +872,20 @@ function ProgressFeatureLoaded({
       <PageHeader
         title="Progress"
         subtitle="Record children's progress through the curriculum."
-        actions={<DailyReportsPanel refreshKey={store.recentUpdates.length} />}
+        actions={
+          <DailyReportsPanel
+            refreshKey={store.recentUpdates.length}
+            classroomId={selectedClassroomId ?? store.classroomProgress?.classroomId}
+            team={
+              groupId
+                ? {
+                    name: groups.find((group) => group.id === groupId)?.name ?? "Current team",
+                    studentIds: visibleStudents.map((student) => student.id),
+                  }
+                : undefined
+            }
+          />
+        }
       />
 
       {visibleTopics.length === 0 ? (

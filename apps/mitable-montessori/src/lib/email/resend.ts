@@ -14,6 +14,50 @@ import { getSchoolBranding } from "@/lib/branding/school";
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
 const FROM = process.env.RESEND_FROM?.trim() || "Mitable <noreply@mitable.ai>";
 
+export async function sendFamilyEmailBatch(input: {
+  addresses: string[];
+  subject: string;
+  text: string;
+  idempotencyKey: string;
+}): Promise<"accepted" | "stubbed" | "unconfigured" | "rejected" | "unknown"> {
+  if (process.env.NODE_ENV !== "production" && process.env.FAMILY_EMAIL_TRANSPORT === "stub") {
+    return "stubbed";
+  }
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) return "unconfigured";
+
+  try {
+    const response = await fetch(`${RESEND_ENDPOINT}/batch`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": input.idempotencyKey,
+        "x-batch-validation": "strict",
+      },
+      body: JSON.stringify(
+        input.addresses.map((address) => ({
+          from: FROM,
+          to: [address],
+          subject: input.subject,
+          text: input.text,
+        }))
+      ),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if ([400, 401, 403, 422].includes(response.status)) return "rejected";
+    if (!response.ok) return "unknown";
+    const { data } = (await response.json()) as { data?: { id?: string }[] };
+    return Array.isArray(data) &&
+      data.length === input.addresses.length &&
+      data.every((email) => email?.id)
+      ? "accepted"
+      : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 export interface SendInviteInput {
   to: string;
   inviteUrl: string;

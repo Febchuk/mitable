@@ -446,6 +446,120 @@
   color: var(--color-ink);
 }
 
+.modePicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 2px;
+}
+
+.modePicker button {
+  min-height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.modePicker button[aria-pressed="true"] {
+  border-color: var(--color-terracotta);
+  background: var(--color-terracotta-soft);
+  color: var(--color-terracotta-deep);
+}
+
+.emailPane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.emailBody {
+  padding-top: 16px;
+  color: var(--color-ink-secondary);
+  font-size: 13px;
+}
+
+.emailFields {
+  min-inline-size: 0;
+}
+
+.emailFields legend,
+.emailReview h3,
+.emailField,
+.emailScope strong {
+  color: var(--color-ink);
+  font-weight: 650;
+}
+
+.emailFields legend {
+  margin-bottom: 8px;
+}
+
+.emailClassActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding: 8px 12px;
+}
+
+.emailClassActions button {
+  min-height: 40px;
+}
+
+.emailField {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+}
+
+.emailField input,
+.emailField textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-surface);
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.emailReview {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.emailPreview {
+  white-space: pre-wrap;
+}
+
+.emailError {
+  margin-bottom: 12px;
+  color: var(--color-terracotta-deep);
+}
+
+.emailFooter {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.emailScope {
+  display: grid;
+  min-width: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.emailButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .spinner {
   animation: daily-reports-spin 800ms linear infinite;
 }
