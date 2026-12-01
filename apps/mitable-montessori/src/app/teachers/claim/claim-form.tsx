@@ -137,9 +137,7 @@ function Field({
         {label}
       </span>
       {children}
-      {hint && (
-        <span style={{ fontSize: 11, color: "var(--color-ink-muted)" }}>{hint}</span>
-      )}
+      {hint && <span style={{ fontSize: 11, color: "var(--color-ink-muted)" }}>{hint}</span>}
     </label>
   );
 }

@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  buildOfflineClarification,
-  resolveLocally,
-} from "@/lib/capture/local-resolve";
-import {
-  StubIntentClassifier,
-  type IntentLabel,
-} from "@/lib/capture/intent-classifier";
+import { buildOfflineClarification, resolveLocally } from "@/lib/capture/local-resolve";
+import { StubIntentClassifier, type IntentLabel } from "@/lib/capture/intent-classifier";
 import type { TokenReference } from "@/lib/tokenize/types";
 
 const REFS: TokenReference[] = [

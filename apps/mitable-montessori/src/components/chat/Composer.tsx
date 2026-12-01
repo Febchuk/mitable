@@ -36,11 +36,7 @@ export function Composer(props: ComposerProps & { onProposals: (e: ComposerEmit)
   const [error, setError] = useState<string | null>(null);
   const [debug, setDebug] = useState<string | null>(null);
 
-  async function runPipeline(
-    rawText: string,
-    mode: CaptureMode,
-    redactedImageUrl?: string
-  ) {
+  async function runPipeline(rawText: string, mode: CaptureMode, redactedImageUrl?: string) {
     setBusy(true);
     setError(null);
     setDebug(null);

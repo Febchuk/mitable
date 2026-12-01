@@ -33,7 +33,10 @@ async function loadRosterForClassroom(classroomId: string): Promise<RosterEntry[
   const activeEnrollments = enrollments.filter((e) => e.endDate === null);
   const studentIds = new Set(activeEnrollments.map((e) => e.studentId));
   if (studentIds.size === 0) return [];
-  const encryptedStudents = await db.roster.where("id").anyOf([...studentIds]).toArray();
+  const encryptedStudents = await db.roster
+    .where("id")
+    .anyOf([...studentIds])
+    .toArray();
   const decrypted = await Promise.all(encryptedStudents.map((r) => decryptRoster(r)));
   return decrypted.map((s) => ({
     id: s.id,

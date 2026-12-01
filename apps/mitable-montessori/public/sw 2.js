@@ -31,9 +31,7 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(
-        keys
-          .filter((k) => k !== SHELL_CACHE && k !== STATIC_CACHE)
-          .map((k) => caches.delete(k))
+        keys.filter((k) => k !== SHELL_CACHE && k !== STATIC_CACHE).map((k) => caches.delete(k))
       );
       await self.clients.claim();
     })()

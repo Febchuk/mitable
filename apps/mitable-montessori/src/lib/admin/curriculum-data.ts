@@ -80,12 +80,7 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
         topics: [
           {
             name: "Gross Motor",
-            subtopics: [
-              "Walking a line",
-              "Carrying a tray",
-              "Climbing stairs",
-              "Pushing a wagon",
-            ],
+            subtopics: ["Walking a line", "Carrying a tray", "Climbing stairs", "Pushing a wagon"],
           },
           {
             name: "Fine Motor",
@@ -226,11 +221,7 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
           },
           {
             name: "Linear Counting",
-            subtopics: [
-              "Teen Board (quantity & symbols)",
-              "Ten Board",
-              "Bead Chains (100 & 1000)",
-            ],
+            subtopics: ["Teen Board (quantity & symbols)", "Ten Board", "Bead Chains (100 & 1000)"],
           },
           {
             name: "Memorization",
@@ -327,11 +318,7 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
           },
           {
             name: "Shapes",
-            subtopics: [
-              "Construction of Triangles",
-              "Quadrilateral Box",
-              "Circle Nomenclature",
-            ],
+            subtopics: ["Construction of Triangles", "Quadrilateral Box", "Circle Nomenclature"],
           },
         ],
       },
@@ -367,11 +354,7 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
         topics: [
           {
             name: "The Great Lessons",
-            subtopics: [
-              "Coming of the Universe",
-              "Coming of Life",
-              "Coming of Humans",
-            ],
+            subtopics: ["Coming of the Universe", "Coming of Life", "Coming of Humans"],
           },
           {
             name: "History",
@@ -401,11 +384,7 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
         topics: [
           {
             name: "Fractions & Decimals",
-            subtopics: [
-              "Multiplication & Division of Fractions",
-              "Decimal Board",
-              "Percentages",
-            ],
+            subtopics: ["Multiplication & Division of Fractions", "Decimal Board", "Percentages"],
           },
           {
             name: "Squaring & Cubing",
@@ -430,14 +409,7 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
           },
           {
             name: "Area",
-            subtopics: [
-              "Rectangle",
-              "Parallelogram",
-              "Triangle",
-              "Rhombus",
-              "Trapezoid",
-              "Circle",
-            ],
+            subtopics: ["Rectangle", "Parallelogram", "Triangle", "Rhombus", "Trapezoid", "Circle"],
           },
           {
             name: "Volume",
@@ -450,16 +422,11 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
         topics: [
           {
             name: "Botany",
-            subtopics: [
-              "Detailed Plant Kingdom (vascular & non-vascular)",
-              "Photosynthesis",
-            ],
+            subtopics: ["Detailed Plant Kingdom (vascular & non-vascular)", "Photosynthesis"],
           },
           {
             name: "Zoology",
-            subtopics: [
-              "Animal Kingdom Classification (Phylum, Class, Order, Genus, Species)",
-            ],
+            subtopics: ["Animal Kingdom Classification (Phylum, Class, Order, Genus, Species)"],
           },
           {
             name: "Human Body",
@@ -515,11 +482,7 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
           },
           {
             name: "Business",
-            subtopics: [
-              "Accounting & Bookkeeping",
-              "Marketing",
-              "Micro-Economy Management",
-            ],
+            subtopics: ["Accounting & Bookkeeping", "Marketing", "Micro-Economy Management"],
           },
         ],
       },
@@ -546,20 +509,11 @@ export const DEFAULT_CURRICULA: DefaultCurriculum[] = [
         topics: [
           {
             name: "Applied Science",
-            subtopics: [
-              "Environmental Science",
-              "Physics of Machines",
-              "Biology of Growth",
-            ],
+            subtopics: ["Environmental Science", "Physics of Machines", "Biology of Growth"],
           },
           {
             name: "Applied Math",
-            subtopics: [
-              "Personal Finance",
-              "Statistics",
-              "Trigonometry",
-              "Calculus (intro)",
-            ],
+            subtopics: ["Personal Finance", "Statistics", "Trigonometry", "Calculus (intro)"],
           },
         ],
       },

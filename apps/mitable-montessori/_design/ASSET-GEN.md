@@ -10,18 +10,21 @@
 Generate an illustration for the **Variant 1 (Classroom warmth)** auth hero. The cartoon will sit on the left half of the login + signup screens with a Caveat handwritten Maria Montessori quote overlaid in the lower portion.
 
 ## Where to save
+
 - Prototype copy → `_design/assets/auth-hero-cartoon.png`
 - Production copy → `apps/mitable-montessori/public/auth/auth-hero-cartoon.png`
 
 (Same image, two locations — the prototype reads from `_design/assets/`, the React app reads from `/auth/...`.)
 
 ## Output spec
+
 - **Aspect ratio:** ~3:4 portrait (will be cropped to fill ~50vw × 100vh on desktop, ~30vh full-width on mobile)
 - **Resolution:** at least 1600×2200 px
 - **Format:** PNG (transparent or warm cream background)
 - **Crop strategy:** keep main subject in upper-left third — the lower portion will get a warm gradient overlay + handwritten quote layered on top, so don't put critical detail there
 
 ## Brand palette (use these exact colors, no others)
+
 - Canvas cream `#faf6ee` — base/background
 - Terracotta `#c46a4f` — primary accent (clothing, tray, flower, occasional warm spot)
 - Sage green `#7a9b7a` — secondary (leaves, plants, calm surfaces)
@@ -91,6 +94,7 @@ gray walls, blue/green wall colors.
 ```
 
 ## Iteration tips
+
 - If terracotta isn't dominant enough → "the WALLS and FLOOR are terracotta, fill 70% of the canvas with terracotta, only small cream accents"
 - If terracotta drifts orange or muddy → "soft warm terracotta #c46a4f, like sun-warmed brick, not orange, not red"
 - If first generation feels too busy → ask for "fewer subjects, more whitespace, calmer composition"
@@ -100,6 +104,7 @@ gray walls, blue/green wall colors.
 - If lower third is too detailed → "lower portion of image is calm soft terracotta with minimal objects, room for white handwritten text overlay"
 
 ## After generating
+
 1. Save to `_design/assets/auth-hero-cartoon.png`
 2. Copy to `public/auth/auth-hero-cartoon.png` (production will read from there)
 3. Refresh `_design/auth-screens.html` — the placeholder text disappears and your image fills the hero

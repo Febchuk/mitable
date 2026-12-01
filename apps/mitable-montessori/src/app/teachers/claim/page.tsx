@@ -58,11 +58,7 @@ export default async function TeacherClaimPage({ searchParams }: PageProps) {
       );
     }
     return (
-      <ClaimShell
-        eyebrow="Invitation"
-        title="Something went wrong"
-        body={(err as Error).message}
-      />
+      <ClaimShell eyebrow="Invitation" title="Something went wrong" body={(err as Error).message} />
     );
   }
 

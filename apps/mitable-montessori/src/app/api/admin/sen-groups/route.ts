@@ -183,17 +183,15 @@ export async function POST(req: Request) {
   }
 
   if (input.active) {
-    const { error } = await supabase
-      .from("sen_report_group_members")
-      .upsert(
-        {
-          sen_report_group_id: input.groupId,
-          student_id: input.studentId,
-          joined_on: new Date().toISOString().slice(0, 10),
-          left_on: null,
-        },
-        { onConflict: "sen_report_group_id,student_id" }
-      );
+    const { error } = await supabase.from("sen_report_group_members").upsert(
+      {
+        sen_report_group_id: input.groupId,
+        student_id: input.studentId,
+        joined_on: new Date().toISOString().slice(0, 10),
+        left_on: null,
+      },
+      { onConflict: "sen_report_group_id,student_id" }
+    );
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   } else {
     const { error } = await supabase

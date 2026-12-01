@@ -129,11 +129,7 @@ function sharpen(data: ImageData, w: number, h: number): void {
     for (let x = 1; x < w - 1; x++) {
       const idx = (y * w + x) * 4;
       const center = src[idx];
-      const neighbors =
-        src[idx - w * 4] +
-        src[idx + w * 4] +
-        src[idx - 4] +
-        src[idx + 4];
+      const neighbors = src[idx - w * 4] + src[idx + w * 4] + src[idx - 4] + src[idx + 4];
       const laplacian = center * 4 - neighbors;
       const v = Math.max(0, Math.min(255, center + laplacian * strength));
       dst[idx] = dst[idx + 1] = dst[idx + 2] = v;

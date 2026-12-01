@@ -19,9 +19,12 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
     .select("id, email, school_id, claimed_at")
     .eq("id", id)
     .maybeSingle();
-  const inv = existing as
-    | { id: string; email: string; school_id: string; claimed_at: string | null }
-    | null;
+  const inv = existing as {
+    id: string;
+    email: string;
+    school_id: string;
+    claimed_at: string | null;
+  } | null;
   if (!inv || inv.school_id !== auth.user.schoolId) {
     return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
   }
