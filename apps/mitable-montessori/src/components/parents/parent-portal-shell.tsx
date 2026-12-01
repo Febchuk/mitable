@@ -78,8 +78,8 @@ export function ParentPortalShell({
     ) : null;
 
   return (
-    <div className="flex min-h-screen bg-canvas">
-      <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col border-r border-border bg-muted px-[14px] py-5 lg:flex">
+    <div className="flex min-h-screen bg-canvas print:block print:min-h-0 print:bg-white">
+      <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col border-r border-border bg-muted px-[14px] py-5 lg:flex print:!hidden">
         <Link
           href={hrefFor("/parents/overview")}
           className="mb-4 border-b border-border px-2 pb-[18px] no-underline"
@@ -123,8 +123,8 @@ export function ParentPortalShell({
         />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex min-h-[84px] items-center justify-between gap-3 border-b border-border/70 bg-canvas/90 px-4 py-3 backdrop-blur lg:justify-end lg:px-8">
+      <div className="flex min-w-0 flex-1 flex-col print:block">
+        <header className="sticky top-0 z-20 flex min-h-[84px] items-center justify-between gap-3 border-b border-border/70 bg-canvas/90 px-4 py-3 backdrop-blur lg:justify-end lg:px-8 print:!hidden">
           <Link
             href={hrefFor("/parents/overview")}
             className="shrink-0 font-display text-xl text-ink no-underline lg:hidden"
@@ -142,9 +142,11 @@ export function ParentPortalShell({
             </div>
           </div>
         </header>
-        <main className="flex-1 px-4 py-6 pb-24 sm:px-7 lg:px-8 lg:py-8 lg:pb-8">{children}</main>
+        <main className="flex-1 px-4 py-6 pb-24 sm:px-7 lg:px-8 lg:py-8 lg:pb-8 print:p-0">
+          {children}
+        </main>
         {brand ? (
-          <footer className="border-t border-border px-4 py-4 text-center text-xs text-ink-muted lg:px-8">
+          <footer className="border-t border-border px-4 py-4 text-center text-xs text-ink-muted lg:px-8 print:!hidden">
             Questions? Contact the Head of Learning at{" "}
             <a href={`mailto:${brand.contactEmail}`} className="underline">
               {brand.contactEmail}
@@ -153,7 +155,7 @@ export function ParentPortalShell({
         ) : null}
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-surface px-1 py-2 lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-surface px-1 py-2 lg:hidden print:!hidden">
         {NAV_ITEMS.map((item) => {
           const active = pathname.startsWith(item.href);
           const Icon = item.icon;

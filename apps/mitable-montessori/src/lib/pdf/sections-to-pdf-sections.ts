@@ -1,14 +1,7 @@
 /**
  * Adapter that turns raw report sections (as stored on `reports.sections` or
- * carried in an EmailJob) into the block model the PDF template renders. Used by:
- *   - the in-editor preview pipeline (via local-detail-to-pdf-data.ts)
- *
- * Blocks mirror what report detail shows on screen:
- *   - progress_topic sections become numbered `subject` blocks with rows
- *     grouped under their parent topic + status badges, and the following
- *     "… — Comments" section folded in as the block's teacher comment.
- *   - everything else becomes a `section` block whose first checklist /
- *     single-select paragraph renders as controls; other paragraphs as prose.
+ * carried in a publication snapshot) into the block model rendered by both the
+ * parent UI and the PDF template.
  */
 
 import type { SectionMeta, SectionMetaEntry } from "@/lib/report-templates/sections";
@@ -97,7 +90,11 @@ export function buildReportPdfBlocks(
       const next = sections[i + 1];
       let comment: string | null = null;
       if (next && isTopicCommentsHeading(next.heading)) {
-        comment = fieldPayloadToReadableText(next.paragraphs[0]?.html ?? "").trim() || null;
+        comment =
+          next.paragraphs
+            .map((p) => fieldPayloadToReadableText(p.html).trim())
+            .filter((t) => t.length > 0)
+            .join("\n\n") || null;
         i++;
       }
       subjectIndex++;
@@ -118,7 +115,8 @@ export function buildReportPdfBlocks(
         groups: termSkillsForDisplay(section.paragraphs[0]?.html ?? ""),
         notes: section.paragraphs
           .slice(1)
-          .map((paragraph) => fieldPayloadToReadableText(paragraph.html)),
+          .map((paragraph) => fieldPayloadToReadableText(paragraph.html))
+          .filter((note) => note.trim().length > 0),
       });
       continue;
     }

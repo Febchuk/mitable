@@ -1,8 +1,14 @@
 import { listPublishedReports } from "@/lib/parents/published-reports";
+import { ParentReportCardDownloadButton } from "@/components/parents/report-export-actions";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getParentPortalContext, selectedParentChild } from "@/lib/parents/portal";
+import { buildReportPdfFilename } from "@/lib/pdf/generate-report-pdf";
+import {
+  formatPublishedReportPeriodLabel,
+  publishedReportToPdfData,
+} from "@/lib/pdf/published-report-to-pdf-data";
 import { createClient } from "@/utils/supabase/server";
 
 export default async function ParentReportsPage({
@@ -26,26 +32,41 @@ export default async function ParentReportsPage({
         <p className="mt-7 text-sm text-ink-secondary">No reports have been sent to you yet.</p>
       ) : (
         <ul className="mt-7 space-y-3">
-          {reports.map((report) => (
-            <li key={report.id}>
-              <Link
-                href={`/parents/reports/${report.id}?child=${child.id}`}
-                className="block rounded-2xl border border-border bg-surface p-5 no-underline transition-colors hover:bg-muted/50"
+          {reports.map((report) => {
+            const title = report.title || "Report";
+            const downloadHref = `/api/parents/reports/${encodeURIComponent(report.id)}/pdf?child=${encodeURIComponent(child.id)}`;
+            const fallbackFilename = buildReportPdfFilename(
+              publishedReportToPdfData({
+                report,
+                studentName: child.name,
+                schoolName: portal.schoolName,
+              })
+            );
+            return (
+              <li
+                key={report.id}
+                className="flex items-center justify-between gap-4 rounded-2xl border border-border bg-surface p-5 transition-colors hover:bg-muted/40"
               >
-                <div className="flex items-baseline justify-between gap-4">
-                  <h2 className="text-base font-semibold text-ink">{report.title || "Report"}</h2>
-                  <span className="label-cap shrink-0 text-ink-muted">{report.report_type}</span>
-                </div>
-                <p className="mt-2 text-sm text-ink-secondary">
-                  {report.period_start && report.period_end
-                    ? `${report.period_start} – ${report.period_end}`
-                    : report.sent_at
-                      ? `Shared ${new Date(report.sent_at).toLocaleDateString()}`
-                      : "Shared with your family"}
-                </p>
-              </Link>
-            </li>
-          ))}
+                <Link
+                  href={`/parents/reports/${encodeURIComponent(report.id)}?child=${encodeURIComponent(child.id)}`}
+                  className="min-w-0 flex-1 no-underline"
+                >
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h2 className="text-base font-semibold text-ink">{title}</h2>
+                    <span className="label-cap shrink-0 text-ink-muted">{report.report_type}</span>
+                  </div>
+                  <p className="mt-1.5 text-sm text-ink-secondary">
+                    {formatPublishedReportPeriodLabel(report)}
+                  </p>
+                </Link>
+                <ParentReportCardDownloadButton
+                  downloadHref={downloadHref}
+                  reportTitle={title}
+                  fallbackFilename={fallbackFilename}
+                />
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

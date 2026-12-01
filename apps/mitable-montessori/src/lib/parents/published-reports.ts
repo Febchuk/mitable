@@ -3,8 +3,12 @@ import type { SectionMeta } from "@/lib/report-templates/sections";
 export type PublishedReport = {
   id: string;
   student_id: string;
+  classroom_id?: string | null;
+  classroom_name?: string | null;
+  student_name?: string | null;
+  author_name?: string | null;
   report_type: string;
-  report_date?: string;
+  report_date?: string | null;
   period_start: string | null;
   period_end: string | null;
   title: string | null;

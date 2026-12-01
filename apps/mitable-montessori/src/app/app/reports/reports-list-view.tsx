@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Sparkles, Trash2 } from "lucide-react";
+import { Download, Sparkles, Trash2 } from "lucide-react";
+import { downloadReportPdfFromUrl } from "@/lib/pdf/download-client";
 import { initialsFor } from "@/components/montessori/data";
 import type { ReportListRow } from "@/lib/queries/reports";
 import { FilterSelect, PageHeader, cardStyle } from "@/components/montessori/page-header";
@@ -100,6 +101,25 @@ export function ReportsListView({
   const [filter, setFilter] = React.useState("all");
   const [pendingDelete, setPendingDelete] = React.useState<ReportListRow | null>(null);
   const [deleteBusy, setDeleteBusy] = React.useState(false);
+  const [downloadingId, setDownloadingId] = React.useState<string | null>(null);
+
+  const handleRowDownloadPdf = React.useCallback(
+    async (r: ReportListRow) => {
+      if (downloadingId) return;
+      setDownloadingId(r.id);
+      try {
+        const fallback = `${r.studentName.replace(/[^a-zA-Z0-9]+/g, "-")}-${r.reportType}-report.pdf`;
+        await downloadReportPdfFromUrl(`/api/v1/reports/${encodeURIComponent(r.id)}/pdf`, fallback);
+      } catch (err) {
+        ToastBus.push({
+          message: err instanceof Error ? err.message : "Couldn't download the PDF report.",
+        });
+      } finally {
+        setDownloadingId(null);
+      }
+    },
+    [downloadingId]
+  );
 
   const confirmListDelete = React.useCallback(async () => {
     if (!pendingDelete) return;
@@ -208,7 +228,7 @@ export function ReportsListView({
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "1.4fr 1fr 0.7fr 0.8fr 0.7fr 1.2fr 36px",
+                gridTemplateColumns: "1.4fr 1fr 0.7fr 0.8fr 0.7fr 1.2fr 68px",
                 padding: "12px 20px",
                 borderBottom: "1px solid var(--color-border)",
               }}
@@ -226,7 +246,7 @@ export function ReportsListView({
                   key={r.id}
                   style={{
                     display: "grid",
-                    gridTemplateColumns: "1.4fr 1fr 0.7fr 0.8fr 0.7fr 1.2fr 36px",
+                    gridTemplateColumns: "1.4fr 1fr 0.7fr 0.8fr 0.7fr 1.2fr 68px",
                     alignItems: "center",
                     padding: "12px 20px",
                     borderTop: "1px solid var(--color-border)",
@@ -288,27 +308,60 @@ export function ReportsListView({
                       </span>
                     </div>
                   </Link>
-                  <button
-                    type="button"
-                    aria-label={`Delete report for ${r.studentName}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setPendingDelete(r);
-                    }}
+                  <div
                     style={{
-                      border: "none",
-                      background: "transparent",
-                      cursor: "pointer",
-                      padding: 6,
-                      borderRadius: 8,
-                      color: "var(--color-ink-muted)",
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
-                      justifyContent: "center",
+                      justifyContent: "flex-end",
+                      gap: 2,
                     }}
                   >
-                    <Trash2 size={16} strokeWidth={2} />
-                  </button>
+                    <button
+                      type="button"
+                      aria-label={`Download PDF for ${r.studentName}`}
+                      title="Download PDF"
+                      disabled={downloadingId === r.id}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void handleRowDownloadPdf(r);
+                      }}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        cursor: "pointer",
+                        padding: 6,
+                        borderRadius: 8,
+                        color: "var(--color-ink-muted)",
+                        opacity: downloadingId === r.id ? 0.5 : 1,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Download size={16} strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete report for ${r.studentName}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setPendingDelete(r);
+                      }}
+                      style={{
+                        border: "none",
+                        background: "transparent",
+                        cursor: "pointer",
+                        padding: 6,
+                        borderRadius: 8,
+                        color: "var(--color-ink-muted)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Trash2 size={16} strokeWidth={2} />
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -384,26 +437,54 @@ export function ReportsListView({
                     </div>
                   </div>
                 </Link>
-                <button
-                  type="button"
-                  aria-label={`Delete report for ${r.studentName}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setPendingDelete(r);
-                  }}
+                <div
                   style={{
-                    border: "none",
-                    background: "transparent",
-                    cursor: "pointer",
-                    padding: 6,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 2,
                     marginTop: -2,
-                    borderRadius: 8,
-                    color: "var(--color-ink-muted)",
                     flexShrink: 0,
                   }}
                 >
-                  <Trash2 size={18} strokeWidth={2} />
-                </button>
+                  <button
+                    type="button"
+                    aria-label={`Download PDF for ${r.studentName}`}
+                    disabled={downloadingId === r.id}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void handleRowDownloadPdf(r);
+                    }}
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      cursor: "pointer",
+                      padding: 6,
+                      borderRadius: 8,
+                      color: "var(--color-ink-muted)",
+                      opacity: downloadingId === r.id ? 0.5 : 1,
+                    }}
+                  >
+                    <Download size={18} strokeWidth={2} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete report for ${r.studentName}`}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setPendingDelete(r);
+                    }}
+                    style={{
+                      border: "none",
+                      background: "transparent",
+                      cursor: "pointer",
+                      padding: 6,
+                      borderRadius: 8,
+                      color: "var(--color-ink-muted)",
+                    }}
+                  >
+                    <Trash2 size={18} strokeWidth={2} />
+                  </button>
+                </div>
               </div>
             );
           })}

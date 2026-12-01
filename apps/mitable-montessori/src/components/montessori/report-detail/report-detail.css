@@ -2188,3 +2188,167 @@ main:has(.rd-root) {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }
 }
+
+/* ---------- Screen / Print Parity Helpers ---------- */
+.rd-report-eyebrow {
+  margin: 0 0 6px;
+}
+.rd-report-title-print,
+.rd-para-print-mirror {
+  display: none;
+}
+.rd-subject-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.rd-subject-row-comment {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--color-ink-secondary);
+}
+
+/* ---------- Print Media Parity (Teacher & Admin Report Views) ---------- */
+@media print {
+  @page {
+    size: letter;
+    margin: 0.55in 0.6in;
+  }
+
+  html,
+  body,
+  html:has(.rd-root),
+  body:has(.rd-root) {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #2a2723 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body::before {
+    display: none !important;
+  }
+
+  /* Hide app shell chrome (MontessoriSidebar, MontessoriMobileShell, ChatDock, ToastHost, InstallBanner, NavigationFeedback) */
+  body:has(.rd-root) > :not(:has(.rd-root)),
+  body:has(.rd-root) > div:has(.rd-root) > :not(:has(.rd-root)),
+  body:has(.rd-root) > div:has(.rd-root) > div:has(.rd-root) > :not(:has(.rd-root)) {
+    display: none !important;
+  }
+
+  body:has(.rd-root) > div:has(.rd-root),
+  body:has(.rd-root) > div:has(.rd-root) > div:has(.rd-root),
+  main:has(.rd-root),
+  .rd-root,
+  .rd-workspace,
+  .rd-split,
+  .rd-report-pane,
+  .rd-report-scroll {
+    display: block !important;
+    position: static !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  /* Always print the full DOM report paper even if the user clicked Print while viewing Preview PDF */
+  .rd-pane-wrap,
+  .rd-pane-wrap.rd-pane-hidden {
+    display: block !important;
+  }
+
+  .rd-pdf-preview,
+  .rd-page-header,
+  .rd-chat-drawer,
+  .rd-chat-drawer-scrim,
+  .rd-mobile-fab,
+  .rd-mobile-scrim,
+  .rd-mobile-sheet,
+  .rd-add-section,
+  .rd-new-section-prompt,
+  .rd-section-actions,
+  .rd-para-actions,
+  .rd-ghost-edit,
+  .rd-template-field-hint,
+  .rd-report-loading-overlay,
+  .rd-report-footer,
+  .rd-subject-comments:has(.rd-para-empty) {
+    display: none !important;
+  }
+
+  .rd-report-paper {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .rd-report-title-input,
+  .rd-para-textarea {
+    display: none !important;
+  }
+
+  .rd-report-title-print {
+    display: block !important;
+    font-family: var(--font-sans);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--color-ink);
+    margin: 0 0 12px;
+  }
+
+  .rd-para-print-mirror {
+    display: block !important;
+  }
+
+  .rd-para-block {
+    padding: 4px 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+  }
+
+  .rd-comment-field {
+    border: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: transparent !important;
+  }
+
+  [data-toddler-daily-log-summary] > div,
+  .rd-subject-row,
+  .rd-progress-topic-table tr,
+  .rd-report-paper figure,
+  .rd-report-paper fieldset {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .rd-subject-heading,
+  .rd-subject-topic-name,
+  .rd-section-heading,
+  .rd-report-paper h1,
+  .rd-report-paper h2,
+  .rd-report-paper h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  [data-toddler-illustration] {
+    animation: none !important;
+    filter: none !important;
+  }
+}
