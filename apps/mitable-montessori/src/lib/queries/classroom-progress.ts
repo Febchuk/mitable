@@ -34,6 +34,7 @@ export type ClassroomProgressSubtopic = {
   name: string;
   topicId: string;
   sortOrder: number;
+  aliases?: string[];
 };
 
 export type ClassroomProgressStudent = {
@@ -86,6 +87,7 @@ type SubjectDbRow = {
       id: string;
       name: string;
       sort_order: number;
+      aliases?: string[] | null;
     }>;
   }>;
 };
@@ -426,7 +428,7 @@ export async function getClassroomProgress(
     .select(
       "id, name, sort_order, is_active, " +
         "curriculum_topics(id, name, sort_order, is_active, marking_schema, " +
-        "curriculum_subtopics(id, name, sort_order, is_active))"
+        "curriculum_subtopics(id, name, sort_order, is_active, aliases))"
     )
     .eq("curriculum_id", curriculumId)
     .returns<SubjectDbRow[]>();
@@ -451,6 +453,7 @@ export async function getClassroomProgress(
           name: st.name,
           topicId: t.id,
           sortOrder: st.sort_order,
+          aliases: Array.isArray(st.aliases) ? st.aliases : [],
         });
       }
     }

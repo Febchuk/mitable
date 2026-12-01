@@ -6,13 +6,24 @@ import styles from "./progress.module.css";
 
 type SubtopicPopoverProps = {
   subtopic: string;
+  subjectName?: string;
+  topicName?: string;
+  aliases?: string[];
   anchorRect: DOMRect;
   onClose: () => void;
 };
 
-export function SubtopicPopover({ subtopic, anchorRect, onClose }: SubtopicPopoverProps) {
+export function SubtopicPopover({
+  subtopic,
+  subjectName,
+  topicName,
+  aliases,
+  anchorRect,
+  onClose,
+}: SubtopicPopoverProps) {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const desc = SUBTOPIC_INFO[subtopic] || "Description coming soon for this subtopic.";
+  const breadcrumb = [subjectName, topicName].filter(Boolean).join(" · ");
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -22,7 +33,6 @@ export function SubtopicPopover({ subtopic, anchorRect, onClose }: SubtopicPopov
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     window.addEventListener("keydown", onKey);
-    // Defer outside-click listener so the click that opened the popover doesn't close it.
     const t = window.setTimeout(() => window.addEventListener("mousedown", onClick), 0);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -31,31 +41,42 @@ export function SubtopicPopover({ subtopic, anchorRect, onClose }: SubtopicPopov
     };
   }, [onClose]);
 
-  // Position below the anchor; clamp to viewport with an 8px margin.
-  const top = Math.min(anchorRect.bottom + 6, window.innerHeight - 220);
-  const width = 300;
-  const left = Math.max(8, Math.min(anchorRect.left - 8, window.innerWidth - width - 8));
+  const popW = 290;
+  const margin = 12;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  let left = anchorRect.right + 10;
+  let top = anchorRect.top - 6;
+  if (left + popW > vw - margin) {
+    left = Math.max(margin, anchorRect.left - popW - 10);
+  }
+  if (left < margin || vw < 600) {
+    left = Math.max(margin, Math.min(vw - popW - margin, (vw - popW) / 2));
+    top = Math.min(vh - 180, anchorRect.bottom + 8);
+  }
+  top = Math.max(margin, Math.min(vh - 180, top));
 
   return (
     <div
       ref={ref}
+      role="dialog"
+      aria-label={`About ${subtopic}`}
       className={styles.fadeIn}
-      role="tooltip"
       style={{
         position: "fixed",
-        top,
         left,
-        zIndex: 80,
-        width,
-        maxWidth: "calc(100vw - 16px)",
+        top,
+        width: popW,
+        maxWidth: `calc(100vw - ${margin * 2}px)`,
         background: "var(--color-surface)",
-        color: "var(--color-ink)",
         border: "1px solid var(--color-border)",
         borderRadius: 14,
         padding: "14px 16px",
-        boxShadow: "0 18px 40px rgba(42,39,35,0.16), 0 6px 14px rgba(42,39,35,0.08)",
-        fontSize: 12.5,
+        boxShadow: "0 18px 40px rgba(42,39,35,0.18), 0 4px 12px rgba(42,39,35,0.08)",
+        zIndex: 80,
+        fontSize: 13,
         lineHeight: 1.5,
+        color: "var(--color-ink)",
       }}
     >
       <div
@@ -88,6 +109,18 @@ export function SubtopicPopover({ subtopic, anchorRect, onClose }: SubtopicPopov
           ✕
         </button>
       </div>
+      {breadcrumb ? (
+        <div
+          style={{
+            fontSize: 11.5,
+            fontWeight: 500,
+            color: "var(--color-ink-muted)",
+            marginBottom: 3,
+          }}
+        >
+          {breadcrumb}
+        </div>
+      ) : null}
       <div
         style={{
           fontSize: 14,
@@ -98,6 +131,17 @@ export function SubtopicPopover({ subtopic, anchorRect, onClose }: SubtopicPopov
       >
         {subtopic}
       </div>
+      {aliases && aliases.length > 0 ? (
+        <div
+          style={{
+            fontSize: 11.5,
+            color: "var(--color-ink-muted)",
+            marginBottom: 6,
+          }}
+        >
+          Also known as: {aliases.join(", ")}
+        </div>
+      ) : null}
       <div style={{ color: "var(--color-ink-secondary)" }}>{desc}</div>
     </div>
   );
