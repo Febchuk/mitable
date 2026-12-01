@@ -1217,3 +1217,14 @@
 .rrKebabScore[data-tone="high"] {
   background: var(--color-sage-deep);
 }
+
+@media print {
+  .rrListRail,
+  .rrActionRail,
+  .rrMobileOverlayTop,
+  .rrMobileOverlayScrim,
+  .rrKebabScrim,
+  .rrKebabMenu {
+    display: none !important;
+  }
+}

@@ -1,0 +1,91 @@
+@media print {
+  @page {
+    size: letter;
+    margin: 0.55in 0.6in;
+  }
+
+  html,
+  body,
+  html:has([data-parent-report-article]),
+  body:has([data-parent-report-article]) {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #2a2723 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body::before {
+    display: none !important;
+  }
+
+  /* Hide portal navigation chrome and action bars when printing a parent report */
+  body:has([data-parent-report-article]) aside,
+  body:has([data-parent-report-article]) nav,
+  body:has([data-parent-report-article]) > div > div > header,
+  body:has([data-parent-report-article]) > div > div > footer,
+  [data-parent-report-actions] {
+    display: none !important;
+  }
+
+  body:has([data-parent-report-article]) > div,
+  body:has([data-parent-report-article]) > div > div,
+  body:has([data-parent-report-article]) main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  [data-parent-report-article] {
+    max-width: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  [data-parent-report-article] > header {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  [data-parent-report-article] > div {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  [data-parent-report-article] > footer {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  [data-toddler-daily-log-summary] > div,
+  [data-parent-report-article] li,
+  [data-parent-report-article] tr,
+  [data-parent-report-article] figure,
+  [data-parent-report-article] fieldset {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  [data-parent-report-article] h1,
+  [data-parent-report-article] h2,
+  [data-parent-report-article] h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  [data-toddler-illustration] {
+    animation: none !important;
+    filter: none !important;
+  }
+}

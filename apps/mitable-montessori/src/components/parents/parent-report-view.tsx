@@ -7,6 +7,7 @@ import { getSchoolBranding } from "@/lib/branding/school";
 import { TermSkillsField } from "@/components/montessori/report-detail/term-skills-field";
 import { encodeTermSkills } from "@/lib/reports/term-skills";
 import { ExamGradeSummary } from "@/components/montessori/exam-grade-summary";
+import "./parent-report-print.css";
 
 const MARK_CLASS: Record<ProgressMark, string> = {
   m: "bg-sage-soft text-sage-deep",
@@ -31,6 +32,8 @@ export function ParentReportView({
   media,
   schoolName,
   logoUrl,
+  classroom,
+  observedBy,
 }: {
   title: string;
   studentName: string;
@@ -41,24 +44,47 @@ export function ParentReportView({
   media: ReportMediaItem[];
   schoolName?: string | null;
   logoUrl?: string | null;
+  classroom?: string | null;
+  observedBy?: string | null;
 }) {
   const brand = getSchoolBranding(schoolName);
+  const kindLabel =
+    reportType.trim().toLowerCase() === "project"
+      ? "Project letter"
+      : reportType.trim().toLowerCase() === "major"
+        ? "Term report"
+        : `${reportType} report`;
   return (
-    <article className="mx-auto max-w-4xl min-w-0 break-words overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+    <article
+      data-parent-report-article
+      className="mx-auto max-w-4xl min-w-0 break-words overflow-hidden rounded-2xl border border-border bg-surface shadow-sm"
+    >
       <header className="border-b border-border px-6 py-8 sm:px-10 sm:py-10">
         {logoUrl || brand ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={logoUrl || brand!.logoPath}
             alt={brand?.name || schoolName || "School logo"}
-            className="mb-6 h-20 w-auto max-w-full object-contain"
+            className="mb-6 h-20 w-auto max-w-full object-contain print:h-14"
           />
         ) : null}
-        <p className="label-cap text-ink-muted">{reportType} report</p>
+        <p className="label-cap text-ink-muted">{kindLabel}</p>
         <h1 className="mt-2 font-display text-4xl leading-tight text-ink sm:text-5xl">{title}</h1>
         <div className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-sm text-ink-secondary">
-          <span>{studentName}</span>
+          <span>
+            <strong className="font-semibold text-ink">Student:</strong> {studentName}
+          </span>
           <span>{periodLabel}</span>
+          {classroom?.trim() ? (
+            <span>
+              <strong className="font-semibold text-ink">Classroom:</strong> {classroom.trim()}
+            </span>
+          ) : null}
+          {observedBy?.trim() ? (
+            <span>
+              <strong className="font-semibold text-ink">Observed by:</strong> {observedBy.trim()}
+            </span>
+          ) : null}
         </div>
       </header>
       <div className="space-y-9 px-6 py-8 sm:px-10 sm:py-10">

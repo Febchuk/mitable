@@ -9,6 +9,8 @@ import { ReportTopBar } from "./top-bar";
 import { ViewModeToggle, type ViewMode } from "./view-mode-toggle";
 import { PdfPreviewPane } from "./pdf-preview-pane";
 import { localDetailToPdfData } from "@/lib/pdf/local-detail-to-pdf-data";
+import { downloadReportPdfFromUrl } from "@/lib/pdf/download-client";
+import { formatReportDate } from "@/lib/pdf/report-template";
 import "./report-detail.css";
 import {
   clearStoredDraftCapture,
@@ -65,7 +67,8 @@ type LocalDetail = {
 /** Calendar line for the report — uses `locale` via `useUiLocale` for hydration-safe Intl. */
 function fmtDay(d: string | null | undefined, locale: string): string {
   if (!d) return "";
-  const dt = new Date(d);
+  const trimmed = d.trim();
+  const dt = new Date(/^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T12:00:00` : trimmed);
   if (Number.isNaN(dt.getTime())) return d;
   return dt.toLocaleDateString(locale, { weekday: "long", month: "short", day: "numeric" });
 }
@@ -178,6 +181,7 @@ export function ReportDetail({
   viewMode: viewModeProp,
   onViewModeChange,
   variant,
+  schoolName,
   onReportChanged,
   /**
    * `dock`       — floating "Ask Mitable" ChatDock on desktop; on mobile a
@@ -205,6 +209,7 @@ export function ReportDetail({
   onViewModeChange?: (next: ViewMode) => void;
   /** String alias for isAdmin — "admin" ⇒ isAdmin. Existing callers can keep using isAdmin directly. */
   variant?: "teacher" | "admin";
+  schoolName?: string | null;
   /** Called after server-side mutations so the parent can refresh without a full page reload. */
   onReportChanged?: () => void;
   chatMode?: "dock" | "fullscreen";
@@ -704,6 +709,7 @@ export function ReportDetail({
   ]);
 
   const [actionBusy, setActionBusy] = React.useState(false);
+  const [downloadBusy, setDownloadBusy] = React.useState(false);
   const [sendDialogOpen, setSendDialogOpen] = React.useState(false);
   const [internalViewMode, setInternalViewMode] = React.useState<ViewMode>("editor");
   const viewMode = viewModeProp ?? internalViewMode;
@@ -715,10 +721,55 @@ export function ReportDetail({
     [onViewModeChange, viewModeProp]
   );
 
+  const periodLabel = React.useMemo(() => {
+    if (report.periodStart && report.periodEnd && report.periodStart !== report.periodEnd) {
+      return `${formatReportDate(report.periodStart)} – ${formatReportDate(report.periodEnd)}`;
+    }
+    return null;
+  }, [report.periodStart, report.periodEnd]);
+
   const pdfData = React.useMemo(
-    () => localDetailToPdfData({ title: detail.title, sections: detail.sections }, report),
-    [detail.title, detail.sections, report]
+    () =>
+      localDetailToPdfData({ title: detail.title, sections: detail.sections }, report, schoolName),
+    [detail.title, detail.sections, report, schoolName]
   );
+
+  const handlePrint = React.useCallback(() => {
+    window.print();
+  }, []);
+
+  const handleDownloadPdf = React.useCallback(async () => {
+    if (downloadBusy) return;
+    setDownloadBusy(true);
+    try {
+      if ((isDirty || isSaving) && report.status !== "sent") {
+        await flushPendingSave();
+      }
+      const fallbackName = `${report.studentName.replace(/[^a-zA-Z0-9]+/g, "-")}-${report.reportType}-report.pdf`;
+      await downloadReportPdfFromUrl(
+        `/api/v1/reports/${encodeURIComponent(report.id)}/pdf`,
+        fallbackName
+      );
+    } catch (err) {
+      ToastBus.push({
+        message:
+          err instanceof Error
+            ? err.message
+            : "Couldn't download the PDF report. Please try again.",
+      });
+    } finally {
+      setDownloadBusy(false);
+    }
+  }, [
+    downloadBusy,
+    isDirty,
+    isSaving,
+    report.status,
+    report.studentName,
+    report.reportType,
+    report.id,
+    flushPendingSave,
+  ]);
 
   const savedMeta = isSaving
     ? SAVING_LABEL
@@ -837,15 +888,18 @@ export function ReportDetail({
             child={{ name: report.studentName, tone: "clay" }}
             status={topbarStatus}
             kind={topbarKind}
-            dayLabel={detail.dayLabel}
+            dayLabel={periodLabel || detail.dayLabel}
             classroom={detail.classroom}
             savedMeta={savedMeta}
             savedMetaDirty={isDirty || isDrafting || isSaving}
             reportsListHref={hideBackLink ? undefined : backToReportsHref}
             isAdmin={isAdmin}
             actionBusy={actionBusy}
+            downloadBusy={downloadBusy}
             viewModeSlot={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
             hideActions={hideTopBarActions}
+            onPrint={handlePrint}
+            onDownloadPdf={() => void handleDownloadPdf()}
             onBackClick={hideBackLink ? undefined : handleBackClick}
             onSaveDraft={
               topbarStatus === "draft"
@@ -875,6 +929,10 @@ export function ReportDetail({
               <ReportPane
                 plainTextEditing={report.reportType === "project"}
                 canEditDirectorComment={isAdmin && report.status !== "sent"}
+                studentName={report.studentName}
+                reportType={report.reportType}
+                periodLabel={periodLabel}
+                schoolName={schoolName}
                 detail={detail}
                 onChange={onChange}
                 isDrafting={isDrafting}
