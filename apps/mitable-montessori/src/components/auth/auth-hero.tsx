@@ -55,9 +55,7 @@ export function AuthHero() {
 export function AuthHeroMobile() {
   return (
     <div className="flex h-16 items-center justify-center bg-terracotta px-6 lg:hidden">
-      <h2 className="font-display text-2xl font-semibold leading-none text-canvas">
-        Mitable
-      </h2>
+      <h2 className="font-display text-2xl font-semibold leading-none text-canvas">Mitable</h2>
     </div>
   );
 }

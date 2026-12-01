@@ -36,9 +36,7 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data: schools, error: schoolsErr } = await supabase
-    .from("schools")
-    .select("id, name");
+  const { data: schools, error: schoolsErr } = await supabase.from("schools").select("id, name");
   if (schoolsErr) throw schoolsErr;
 
   const { data: salts, error: saltsErr } = await supabase
@@ -55,9 +53,7 @@ async function main() {
 
   for (const s of missing) {
     const salt = randomBytes(32).toString("base64");
-    const { error } = await supabase
-      .from("school_crypto_salts")
-      .insert({ school_id: s.id, salt });
+    const { error } = await supabase.from("school_crypto_salts").insert({ school_id: s.id, salt });
     if (error) {
       console.error(`  ✗ ${s.name} (${s.id}): ${error.message}`);
     } else {

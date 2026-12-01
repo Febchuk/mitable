@@ -154,7 +154,7 @@ export async function POST(req: Request) {
       });
     } catch (err) {
       const msg =
-        err instanceof InvitationError ? err.message : (err as Error).message ?? "Failed";
+        err instanceof InvitationError ? err.message : ((err as Error).message ?? "Failed");
       errors.push({ email, error: msg });
     }
   }
@@ -169,16 +169,14 @@ async function loadSchoolMeta(
 ): Promise<SchoolMeta> {
   const [{ data: school }, { data: inviter }] = await Promise.all([
     supabase.from("schools").select("name").eq("id", schoolId).maybeSingle(),
-    supabase
-      .from("users")
-      .select("first_name, last_name, email")
-      .eq("id", inviterId)
-      .maybeSingle(),
+    supabase.from("users").select("first_name, last_name, email").eq("id", inviterId).maybeSingle(),
   ]);
   const schoolName = (school as { name?: string } | null)?.name ?? "your school";
-  const inviterRow = inviter as
-    | { first_name: string | null; last_name: string | null; email: string }
-    | null;
+  const inviterRow = inviter as {
+    first_name: string | null;
+    last_name: string | null;
+    email: string;
+  } | null;
   const inviterName = inviterRow
     ? [inviterRow.first_name, inviterRow.last_name].filter(Boolean).join(" ").trim() ||
       inviterRow.email

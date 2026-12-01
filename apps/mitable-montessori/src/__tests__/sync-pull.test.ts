@@ -32,11 +32,9 @@ describe("pullSyncIfStale", () => {
   });
 
   it("treats an old cache as stale", async () => {
-    const syncMetaGet = vi
-      .fn()
-      .mockResolvedValue({
-        value: new Date(Date.now() - FULL_SYNC_STALE_AFTER_MS - 1).toISOString(),
-      });
+    const syncMetaGet = vi.fn().mockResolvedValue({
+      value: new Date(Date.now() - FULL_SYNC_STALE_AFTER_MS - 1).toISOString(),
+    });
     getDb.mockReturnValue({ syncMeta: { get: syncMetaGet } });
     globalThis.fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 401 }));
 

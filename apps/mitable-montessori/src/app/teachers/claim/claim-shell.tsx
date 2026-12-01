@@ -37,10 +37,7 @@ export function ClaimShell({
           boxShadow: "0 24px 60px rgba(42,39,35,0.08)",
         }}
       >
-        <div
-          className="label-cap"
-          style={{ color: "var(--color-ink-muted)", marginBottom: 10 }}
-        >
+        <div className="label-cap" style={{ color: "var(--color-ink-muted)", marginBottom: 10 }}>
           {eyebrow}
         </div>
         <h1

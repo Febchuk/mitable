@@ -47,8 +47,7 @@ export async function POST(req: Request) {
     invitation = await lookupInvitation(admin, parsed.data.token);
   } catch (err) {
     if (err instanceof InvitationError) {
-      const status =
-        err.code === "not_found" ? 404 : err.code === "expired" ? 410 : 409;
+      const status = err.code === "not_found" ? 404 : err.code === "expired" ? 410 : 409;
       return NextResponse.json({ error: err.message, code: err.code }, { status });
     }
     console.error("[claim] lookup failed", err);
@@ -70,9 +69,7 @@ export async function POST(req: Request) {
     const message = created.error.message ?? "";
     const lower = message.toLowerCase();
     const alreadyExists =
-      lower.includes("already") ||
-      lower.includes("exists") ||
-      lower.includes("registered");
+      lower.includes("already") || lower.includes("exists") || lower.includes("registered");
     if (!alreadyExists) {
       console.error("[claim] auth.admin.createUser failed", message);
       return NextResponse.json({ error: message }, { status: 500 });
@@ -80,7 +77,9 @@ export async function POST(req: Request) {
     // Recover the existing auth user by email.
     const found = await findAuthUserByEmail(admin, invitation.email);
     if (!found) {
-      console.error("[claim] createUser said exists but lookup found nothing", { email: invitation.email });
+      console.error("[claim] createUser said exists but lookup found nothing", {
+        email: invitation.email,
+      });
       return NextResponse.json(
         { error: "Auth user exists but couldn't be located. Please contact support." },
         { status: 500 }
@@ -163,8 +162,7 @@ export async function GET(req: Request) {
     });
   } catch (err) {
     if (err instanceof InvitationError) {
-      const status =
-        err.code === "not_found" ? 404 : err.code === "expired" ? 410 : 409;
+      const status = err.code === "not_found" ? 404 : err.code === "expired" ? 410 : 409;
       return NextResponse.json({ error: err.message, code: err.code }, { status });
     }
     console.error("[claim] GET preview failed", err);

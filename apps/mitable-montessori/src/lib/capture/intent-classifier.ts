@@ -45,9 +45,11 @@ const HYPOTHESIS_TO_LABEL = new Map<string, IntentLabel>(
   ORDERED_LABELS.map((l) => [INTENT_HYPOTHESES[l], l])
 );
 
-function intoOutcome(
-  raw: { labels: string[]; scores: number[]; durationMs: number }
-): ClassifyOutcome {
+function intoOutcome(raw: {
+  labels: string[];
+  scores: number[];
+  durationMs: number;
+}): ClassifyOutcome {
   // The pipeline returns labels in score-descending order — but we map back
   // to the canonical IntentLabel via the hypothesis sentence so callers don't
   // depend on sentence wording.
@@ -116,7 +118,11 @@ export class NliIntentClassifier implements IntentClassifier {
 export class StubIntentClassifier implements IntentClassifier {
   private ready = false;
   constructor(
-    private script: (text: string) => { label: IntentLabel; score: number; margin: number } = () => ({
+    private script: (text: string) => {
+      label: IntentLabel;
+      score: number;
+      margin: number;
+    } = () => ({
       label: "request_clarification",
       score: 0.5,
       margin: 0,

@@ -9,10 +9,7 @@ import {
 } from "@/lib/tokenize/detokenize";
 import { tokenizeText } from "@/lib/tokenize/tokenize";
 import type { CaptureMode } from "@/lib/capture/types";
-import {
-  buildOfflineClarification,
-  resolveLocally,
-} from "@/lib/capture/local-resolve";
+import { buildOfflineClarification, resolveLocally } from "@/lib/capture/local-resolve";
 import type { IntentClassifier } from "@/lib/capture/intent-classifier";
 import { getIntentEngine } from "@/lib/capture/engines";
 
@@ -98,8 +95,7 @@ export async function parseAndStageProposals(opts: PipelineOptions): Promise<Pip
   let source: "local" | "server" = "server";
   let intentScore: number | null = null;
 
-  const classifier =
-    opts.intentEngine ?? (localIntentEnabled() ? getIntentEngine() : null);
+  const classifier = opts.intentEngine ?? (localIntentEnabled() ? getIntentEngine() : null);
 
   if (classifier) {
     const local = await resolveLocally(

@@ -38,12 +38,7 @@ export async function redactPiiFromImage(
   ctx.fillStyle = "#000000";
   for (const box of piiBboxes) {
     const pad = 4;
-    ctx.fillRect(
-      box.x0 - pad,
-      box.y0 - pad,
-      box.x1 - box.x0 + pad * 2,
-      box.y1 - box.y0 + pad * 2
-    );
+    ctx.fillRect(box.x0 - pad, box.y0 - pad, box.x1 - box.x0 + pad * 2, box.y1 - box.y0 + pad * 2);
   }
 
   const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });

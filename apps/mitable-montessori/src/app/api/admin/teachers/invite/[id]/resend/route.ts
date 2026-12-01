@@ -25,17 +25,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     .select("id, email, school_id, claimed_at")
     .eq("id", id)
     .maybeSingle();
-  const inv = existing as
-    | { id: string; email: string; school_id: string; claimed_at: string | null }
-    | null;
+  const inv = existing as {
+    id: string;
+    email: string;
+    school_id: string;
+    claimed_at: string | null;
+  } | null;
   if (!inv || inv.school_id !== auth.user.schoolId) {
     return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
   }
   if (inv.claimed_at) {
-    return NextResponse.json(
-      { error: "Invitation already claimed" },
-      { status: 409 }
-    );
+    return NextResponse.json({ error: "Invitation already claimed" }, { status: 409 });
   }
 
   // Resolve school + inviter name for the email template.
@@ -48,9 +48,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       .maybeSingle(),
   ]);
   const schoolName = (school as { name?: string } | null)?.name ?? "your school";
-  const inviterRow = inviter as
-    | { first_name: string | null; last_name: string | null; email: string }
-    | null;
+  const inviterRow = inviter as {
+    first_name: string | null;
+    last_name: string | null;
+    email: string;
+  } | null;
   const inviterName = inviterRow
     ? [inviterRow.first_name, inviterRow.last_name].filter(Boolean).join(" ").trim() ||
       inviterRow.email
