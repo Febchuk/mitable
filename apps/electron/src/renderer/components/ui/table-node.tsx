@@ -88,7 +88,7 @@ export const TableElement = withHOC(
     const readOnly = useReadOnly();
     const isSelectionAreaVisible = usePluginOption(BlockSelectionPlugin, "isSelectionAreaVisible");
     const hasControls = !readOnly && !isSelectionAreaVisible;
-    const { isSelectingCell, marginLeft, props: tableProps } = useTableElement();
+    const { marginLeft, props: tableProps } = useTableElement();
 
     const isSelectingTable = useBlockSelected(props.element.id as string);
 
@@ -102,13 +102,7 @@ export const TableElement = withHOC(
         style={{ paddingLeft: marginLeft }}
       >
         <div className="group/table relative w-fit">
-          <table
-            className={cn(
-              "mr-0 ml-px table h-px table-fixed border-collapse",
-              isSelectingCell && "selection:bg-transparent"
-            )}
-            {...tableProps}
-          >
+          <table className="mr-0 ml-px table h-px table-fixed border-collapse" {...tableProps}>
             <tbody className="min-w-full">{children}</tbody>
           </table>
 
