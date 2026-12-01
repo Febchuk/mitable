@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, GripVertical, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Copy, FileUp, GripVertical, Plus, Trash2, X } from "lucide-react";
 import type {
   AdminReportTemplateDto,
   ReportingPeriod,
@@ -14,6 +14,7 @@ import {
   type DefaultClassroomGroup,
   type TemplateSectionRow,
 } from "@/lib/report-templates/sections";
+import { sectionsFromDocument, TemplateDocumentError } from "@/lib/report-templates/from-document";
 import { PageHeader, cardHeaderStyle, cardStyle } from "@/components/montessori/page-header";
 import { Button } from "@/components/ui/button";
 import {
@@ -75,6 +76,8 @@ export function ReportTemplateEditor({
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [deleteBusy, setDeleteBusy] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const documentRef = React.useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = React.useState(false);
 
   React.useEffect(() => {
     if (mode !== "edit" || !templateId) return;
@@ -241,6 +244,37 @@ export function ReportTemplateEditor({
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const onDocumentSelected = async (file: File | null) => {
+    if (!file || importing) return;
+    const hasWork = bundles.some((b) => b.row.section.trim() || (b.row.description ?? "").trim());
+    if (
+      hasWork &&
+      !window.confirm("Replace the current sections with the ones in this document?")
+    ) {
+      if (documentRef.current) documentRef.current.value = "";
+      return;
+    }
+    setImporting(true);
+    try {
+      const rows = await sectionsFromDocument(file);
+      setBundles(bundlesFromRows(rows));
+      if (!name.trim()) setName(file.name.replace(/\.[^.]+$/, "").slice(0, 120));
+      ToastBus.push({
+        message: `Added ${rows.length} section${rows.length === 1 ? "" : "s"} from the document. Check each field type, then save.`,
+      });
+    } catch (error) {
+      ToastBus.push({
+        message:
+          error instanceof TemplateDocumentError
+            ? error.message
+            : "That document couldn't be read.",
+      });
+    } finally {
+      setImporting(false);
+      if (documentRef.current) documentRef.current.value = "";
     }
   };
 
@@ -563,11 +597,31 @@ export function ReportTemplateEditor({
                 Drag the grip or use the arrows to reorder.
               </span>
             ) : null}
+            <input
+              ref={documentRef}
+              type="file"
+              accept=".docx,.txt,.md,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown"
+              aria-label="Template document"
+              className="hidden"
+              onChange={(e) => void onDocumentSelected(e.target.files?.[0] ?? null)}
+            />
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="ml-auto h-8 gap-1 text-[var(--color-terracotta)]"
+              className="ml-auto h-8 gap-1 text-[var(--color-ink-secondary)]"
+              disabled={importing}
+              title="Use the headings in a Word, text or Markdown file as this template's sections"
+              onClick={() => documentRef.current?.click()}
+            >
+              <FileUp size={14} strokeWidth={2} />
+              {importing ? "Reading…" : "Start from a document"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1 text-[var(--color-terracotta)]"
               disabled={bundles.length >= 20}
               onClick={() => setBundles((b) => [...b, { id: newRowId(), row: emptySection() }])}
             >
