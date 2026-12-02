@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, FileText, Mail, Send, Trash2 } from "lucide-react";
+import { Check, Download, FileText, Mail, Printer, Send, Trash2 } from "lucide-react";
 import type { Tone } from "../data";
 import { initialsFor } from "../data";
 
@@ -36,8 +36,11 @@ export function ReportTopBar({
   reportsListHref = "/app/reports",
   isAdmin = false,
   actionBusy = false,
+  downloadBusy = false,
   viewModeSlot,
   hideActions = false,
+  onPrint,
+  onDownloadPdf,
   onSaveDraft,
   onApprove,
   onSendToParents,
@@ -54,10 +57,13 @@ export function ReportTopBar({
   reportsListHref?: string;
   isAdmin?: boolean;
   actionBusy?: boolean;
+  downloadBusy?: boolean;
   /** Optional segmented toggle rendered left of the action buttons. Used for the Editor/Preview PDF switch. */
   viewModeSlot?: React.ReactNode;
   /** When true, suppresses the inline action button row (Save/Send/Approve/Delete). The rail-view owns these via its action rail + modals; we keep the view-mode toggle so the editor/preview switch still works. */
   hideActions?: boolean;
+  onPrint?: () => void;
+  onDownloadPdf?: () => void;
   onSaveDraft?: () => void;
   onApprove?: () => void;
   onSendToParents?: () => void;
@@ -121,6 +127,23 @@ export function ReportTopBar({
 
         <div className="rd-page-header-actions">
           {viewModeSlot}
+          {!hideActions && onPrint ? (
+            <button type="button" className="rd-btn rd-btn-secondary" onClick={onPrint}>
+              <Printer size={14} strokeWidth={2} />
+              Print
+            </button>
+          ) : null}
+          {!hideActions && onDownloadPdf ? (
+            <button
+              type="button"
+              className="rd-btn rd-btn-secondary"
+              disabled={downloadBusy}
+              onClick={onDownloadPdf}
+            >
+              <Download size={14} strokeWidth={2} />
+              {downloadBusy ? "Preparing PDF…" : "Download PDF"}
+            </button>
+          ) : null}
           {hideActions ? null : (
             <TopBarActions
               status={status}

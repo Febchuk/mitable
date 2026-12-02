@@ -24,6 +24,7 @@ import { ToddlerDailyLogSummary } from "@/components/montessori/toddler-daily-lo
 import { TermSkillsField } from "./term-skills-field";
 import { ExamGradeSummary } from "@/components/montessori/exam-grade-summary";
 import { isDirectorComment } from "@/lib/reports/director-comment";
+import { getSchoolBranding } from "@/lib/branding/school";
 
 const COMING_SOON = "Editing this section is coming soon — chat assistant will land first.";
 const toast = (msg = COMING_SOON) => ToastBus.push({ message: msg });
@@ -31,6 +32,10 @@ const toast = (msg = COMING_SOON) => ToastBus.push({ message: msg });
 type ReportPaneProps = {
   detail: ReportDetail;
   onChange: (next: ReportDetail) => void;
+  studentName?: string;
+  reportType?: string;
+  periodLabel?: string | null;
+  schoolName?: string | null;
   plainTextEditing?: boolean;
   canEditDirectorComment?: boolean;
   /** True while POST /draft is filling the report from capture — blocks edits on this pane only. */
@@ -57,6 +62,10 @@ function newId(prefix: string) {
 export function ReportPane({
   detail,
   onChange,
+  studentName,
+  reportType,
+  periodLabel,
+  schoolName,
   plainTextEditing = false,
   canEditDirectorComment = false,
   isDrafting = false,
@@ -65,6 +74,17 @@ export function ReportPane({
   onAcceptGhostEdit,
   onDismissGhostEdit,
 }: ReportPaneProps) {
+  const brand = getSchoolBranding(schoolName);
+  const logoSrc = detail.templateLogoUrl || brand?.logoPath || null;
+  const kindLabel = reportType
+    ? reportType.trim().toLowerCase() === "project"
+      ? "Project letter"
+      : reportType.trim().toLowerCase() === "major"
+        ? "Term report"
+        : reportType.trim().toLowerCase() === "sen"
+          ? "SEN report"
+          : `${reportType} report`
+    : null;
   const [addingSection, setAddingSection] = React.useState(false);
   // ID of a paragraph that should grab focus on next render (e.g. the empty
   // paragraph in a freshly-created section).
@@ -130,9 +150,10 @@ export function ReportPane({
     <main className="rd-pane rd-report-pane">
       <div className="rd-report-scroll scroll-quiet">
         <article className="rd-report-paper">
-          {detail.templateLogoUrl ? (
-            <img src={detail.templateLogoUrl} alt="" className="rd-report-logo" />
+          {logoSrc ? (
+            <img src={logoSrc} alt={brand?.name || schoolName || ""} className="rd-report-logo" />
           ) : null}
+          {kindLabel ? <p className="rd-label-cap rd-report-eyebrow">{kindLabel}</p> : null}
           <input
             className="rd-report-title-input"
             value={detail.title}
@@ -140,9 +161,23 @@ export function ReportPane({
             spellCheck={false}
             aria-label="Report title"
           />
+          <h1 className="rd-report-title-print" aria-hidden="true">
+            {detail.title || "Report"}
+          </h1>
 
           <div className="rd-report-identity">
-            {detail.dayLabel ? (
+            {studentName ? (
+              <p className="rd-report-identity-line">
+                <span className="rd-report-identity-label">Student: </span>
+                {studentName}
+              </p>
+            ) : null}
+            {periodLabel ? (
+              <p className="rd-report-identity-line">
+                <span className="rd-report-identity-label">Period: </span>
+                {periodLabel}
+              </p>
+            ) : detail.dayLabel ? (
               <p className="rd-report-identity-line">
                 <span className="rd-report-identity-label">Date: </span>
                 {detail.dayLabel}
@@ -253,7 +288,10 @@ export function ReportPane({
             </button>
           )}
 
-          <p className="rd-report-paper-footer">Prepared with Mitable</p>
+          <p className="rd-report-paper-footer">
+            Prepared with Mitable
+            {brand ? ` · Questions? ${brand.contactEmail}` : ""}
+          </p>
         </article>
       </div>
 
@@ -501,7 +539,12 @@ function SubjectProgressList({ heading, rows }: { heading: string; rows: Progres
             <ul className="rd-subject-row-list">
               {group.rows.map((row) => (
                 <li key={row.subtopicId} className="rd-subject-row">
-                  <span className="rd-subject-row-name">{row.name}</span>
+                  <div className="rd-subject-row-main">
+                    <span className="rd-subject-row-name">{row.name}</span>
+                    {row.comment?.trim() ? (
+                      <span className="rd-subject-row-comment">{row.comment.trim()}</span>
+                    ) : null}
+                  </div>
                   <ProgressStatusBadge row={row} />
                 </li>
               ))}
@@ -941,15 +984,23 @@ function SectionBlock({
                 }
               />
             ) : plainTextEditing ? (
-              <textarea
-                className="rd-para-text rd-para-textarea"
-                aria-label={`${section.heading} paragraph`}
-                value={fieldPayloadToReadableText(p.html)}
-                rows={Math.max(4, fieldPayloadToReadableText(p.html).split("\n").length)}
-                onChange={(event) =>
-                  onParagraphCommit(p.id, plainTextToReportParagraphHtml(event.target.value))
-                }
-              />
+              <>
+                <textarea
+                  className="rd-para-text rd-para-textarea"
+                  aria-label={`${section.heading} paragraph`}
+                  value={fieldPayloadToReadableText(p.html)}
+                  rows={Math.max(4, fieldPayloadToReadableText(p.html).split("\n").length)}
+                  onChange={(event) =>
+                    onParagraphCommit(p.id, plainTextToReportParagraphHtml(event.target.value))
+                  }
+                />
+                <p
+                  className="rd-para-text rd-para-print-mirror whitespace-pre-wrap"
+                  aria-hidden="true"
+                >
+                  {fieldPayloadToReadableText(p.html)}
+                </p>
+              </>
             ) : (
               <EditableParagraph
                 html={p.html}

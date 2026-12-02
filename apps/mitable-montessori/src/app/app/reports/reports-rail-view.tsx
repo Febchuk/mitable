@@ -21,9 +21,11 @@ import type {
 } from "@/lib/queries/reports";
 import { PageHeader } from "@/components/montessori/page-header";
 import { NewReportTrigger } from "@/components/montessori/new-report";
-import { Avatar, HandCheck } from "@/components/montessori/primitives";
+import { Avatar, HandCheck, ToastBus } from "@/components/montessori/primitives";
 import { ReportDetail } from "@/components/montessori/report-detail";
 import { useUiLocale } from "@/lib/hooks/use-ui-locale";
+import { Download, Printer } from "lucide-react";
+import { downloadReportPdfFromUrl } from "@/lib/pdf/download-client";
 import { ActionRail, railIcons, scoreToneBand, type ActionRailModal } from "./action-rail";
 import type { ViewMode } from "@/components/montessori/report-detail/view-mode-toggle";
 import { ReportModalsHost, type ReportModal } from "./report-modals";
@@ -348,6 +350,29 @@ export function ReportsRailView({
      it so the modals live above any layout boundary. */
   const [modalOpen, setModalOpen] = React.useState<ReportModal>(null);
   const openModal = React.useCallback((m: ActionRailModal) => setModalOpen(m), []);
+  const [downloadBusy, setDownloadBusy] = React.useState(false);
+
+  const handlePrintSelected = React.useCallback(() => {
+    window.print();
+  }, []);
+
+  const handleDownloadSelected = React.useCallback(async () => {
+    if (!selectedRow || downloadBusy) return;
+    setDownloadBusy(true);
+    try {
+      const fallback = `${selectedRow.studentName.replace(/[^a-zA-Z0-9]+/g, "-")}-${selectedRow.reportType}-report.pdf`;
+      await downloadReportPdfFromUrl(
+        `/api/v1/reports/${encodeURIComponent(selectedRow.id)}/pdf`,
+        fallback
+      );
+    } catch (err) {
+      ToastBus.push({
+        message: err instanceof Error ? err.message : "Couldn't download the PDF report.",
+      });
+    } finally {
+      setDownloadBusy(false);
+    }
+  }, [selectedRow, downloadBusy]);
   const closeModal = React.useCallback(() => setModalOpen(null), []);
 
   /* View mode for the embedded ReportDetail — flipped by the rail's preview
@@ -554,6 +579,9 @@ export function ReportsRailView({
             aiScore={aiScoringEnabled && selectedRow.aiScored ? selectedRow.displayScore : null}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
+            onPrint={handlePrintSelected}
+            onDownloadPdf={() => void handleDownloadSelected()}
+            downloadBusy={downloadBusy}
           />
         ) : (
           <div className={styles.rrActionRail} aria-hidden />
@@ -588,6 +616,9 @@ export function ReportsRailView({
           onOpenModal={openModal}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
+          onPrint={handlePrintSelected}
+          onDownloadPdf={() => void handleDownloadSelected()}
+          downloadBusy={downloadBusy}
           onReportChanged={refreshSelectedDetail}
         />
       )}
@@ -704,6 +735,9 @@ function MobileReportOverlay({
   onOpenModal,
   viewMode,
   onViewModeChange,
+  onPrint,
+  onDownloadPdf,
+  downloadBusy,
   onReportChanged,
 }: {
   row: ReportListRow;
@@ -716,6 +750,9 @@ function MobileReportOverlay({
   onOpenModal: (m: ActionRailModal) => void;
   viewMode: ViewMode;
   onViewModeChange: (next: ViewMode) => void;
+  onPrint: () => void;
+  onDownloadPdf: () => void;
+  downloadBusy: boolean;
   onReportChanged: () => void;
 }) {
   const tone = STATUS_TONE[row.status];
@@ -803,6 +840,15 @@ function MobileReportOverlay({
               setMenuOpen(false);
               onViewModeChange(next);
             }}
+            onPrint={() => {
+              setMenuOpen(false);
+              onPrint();
+            }}
+            onDownloadPdf={() => {
+              setMenuOpen(false);
+              onDownloadPdf();
+            }}
+            downloadBusy={downloadBusy}
           />
         )}
       </div>
@@ -824,6 +870,9 @@ function KebabMenu({
   onPick,
   viewMode,
   onViewModeChange,
+  onPrint,
+  onDownloadPdf,
+  downloadBusy,
 }: {
   row: ReportListRow;
   isAdmin: boolean;
@@ -831,6 +880,9 @@ function KebabMenu({
   onPick: (m: ActionRailModal) => void;
   viewMode: ViewMode;
   onViewModeChange: (next: ViewMode) => void;
+  onPrint: () => void;
+  onDownloadPdf: () => void;
+  downloadBusy: boolean;
 }) {
   const actions = railIcons(row.status, isAdmin);
   const showHistory = actions.includes("history");
@@ -896,6 +948,33 @@ function KebabMenu({
           </span>
           <span className={styles.rrKebabLabel}>
             {inPreview ? "Back to editor" : "Preview PDF"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`${styles.rrKebabItem} tap`}
+          role="menuitem"
+          onClick={onPrint}
+        >
+          <span className={styles.rrKebabIcon} aria-hidden>
+            <Printer size={16} strokeWidth={1.8} />
+          </span>
+          <span className={styles.rrKebabLabel}>Print</span>
+        </button>
+
+        <button
+          type="button"
+          className={`${styles.rrKebabItem} tap`}
+          role="menuitem"
+          disabled={downloadBusy}
+          onClick={onDownloadPdf}
+        >
+          <span className={styles.rrKebabIcon} aria-hidden>
+            <Download size={16} strokeWidth={1.8} />
+          </span>
+          <span className={styles.rrKebabLabel}>
+            {downloadBusy ? "Preparing PDF…" : "Download PDF"}
           </span>
         </button>
 

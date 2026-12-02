@@ -18,8 +18,6 @@ const initialsFor = (name: string) =>
 
 const TONES = ["clay", "sage", "butter", "blue", "terracotta"] as const;
 function toneFor(id: string): (typeof TONES)[number] {
-  // Stable hash of student id → palette slot. Keeps the matrix avatar palette
-  // consistent across renders without persisting a tone column on students.
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
   return TONES[h % TONES.length];
@@ -30,17 +28,14 @@ export type SelectionApi = {
   toggle: (studentId: string, subtopicId: string) => void;
   selectRow: (subtopicId: string) => void;
   selectColumn: (studentId: string, subtopicIds: string[]) => void;
-  /** Toggle every present student across the given subtopics (a whole topic
-   *  section). Used by the grouped/full-curriculum view's topic headers. */
   selectSubtopics: (subtopicIds: string[]) => void;
 };
 
-/** One topic's worth of rows. A single-topic drill-in passes one section with
- *  `showSectionHeaders=false`; the full-curriculum view passes many with
- *  headers on. */
 export type MatrixSection = {
   topicId: string;
   topicName: string;
+  subjectId?: string;
+  subjectName?: string;
   subtopics: ClassroomProgressSubtopic[];
 };
 
@@ -54,9 +49,10 @@ const InfoIcon = ({ size = 11 }: { size?: number }) => (
 
 type ProgressMatrixProps = {
   sections: MatrixSection[];
-  /** When true, render a clickable topic header row above each section's rows.
-   *  Off for the single-topic view (the topic already shows in the page head). */
   showSectionHeaders: boolean;
+  showSubjectInHeaders?: boolean;
+  matchedAliasBySubtopicId?: ReadonlyMap<string, string>;
+  gridRef?: React.RefObject<HTMLDivElement | null>;
   students: ClassroomProgressStudent[];
   progressByTopic: ProgressByTopic;
   sel: SelectionApi;
@@ -65,13 +61,11 @@ type ProgressMatrixProps = {
   openInfoId?: string | null;
 };
 
-/** Flattened render row: each subtopic plus the section bookkeeping the
- *  selection-edge painter needs (so a 2px outline never bleeds across a topic
- *  boundary, where a header row visually separates two selected runs). */
 type FlatRow = {
   sub: ClassroomProgressSubtopic;
   topicId: string;
-  /** Id of the same-column subtopic directly above within the same section. */
+  topicName: string;
+  subjectName?: string;
   aboveId: string | null;
   belowId: string | null;
 };
@@ -79,6 +73,9 @@ type FlatRow = {
 export function ProgressMatrix({
   sections,
   showSectionHeaders,
+  showSubjectInHeaders = false,
+  matchedAliasBySubtopicId,
+  gridRef,
   students,
   progressByTopic,
   sel,
@@ -86,7 +83,6 @@ export function ProgressMatrix({
   onInfoOpen,
   openInfoId,
 }: ProgressMatrixProps) {
-  // Flatten sections into render rows, recording in-section vertical neighbors.
   const flatRows = React.useMemo<FlatRow[]>(() => {
     const out: FlatRow[] = [];
     for (const section of sections) {
@@ -95,6 +91,8 @@ export function ProgressMatrix({
         out.push({
           sub,
           topicId: section.topicId,
+          topicName: section.topicName,
+          subjectName: section.subjectName,
           aboveId: i > 0 ? subs[i - 1].id : null,
           belowId: i < subs.length - 1 ? subs[i + 1].id : null,
         });
@@ -103,25 +101,34 @@ export function ProgressMatrix({
     return out;
   }, [sections]);
 
-  // Every visible subtopic id, in render order — drives column selection and
-  // the "is this whole column on?" header state across all topics on screen.
+  const duplicateNameInfo = React.useMemo(() => {
+    const counts = new Map<string, number>();
+    const subjectsByName = new Map<string, Set<string>>();
+    for (const row of flatRows) {
+      const key = row.sub.name.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (row.subjectName) {
+        const s = subjectsByName.get(key) ?? new Set<string>();
+        s.add(row.subjectName);
+        subjectsByName.set(key, s);
+      }
+    }
+    return { counts, subjectsByName };
+  }, [flatRows]);
+
   const allSubtopicIds = React.useMemo(() => flatRows.map((r) => r.sub.id), [flatRows]);
 
-  // Airy density only — spacious, touch-friendly cells. Label column is wide
-  // enough for two wrapped lines; rows grow via minmax when a name runs long.
   const colSize = 44;
   const rowH = colSize;
-  const labelColW = mobile ? 128 : 220;
+  const labelColW = mobile ? 136 : 228;
   const headerH = mobile ? 108 : 110;
   const sectionH = mobile ? 32 : 36;
   const labelFontSize = mobile ? 12 : 13.5;
 
-  // Build the explicit row track list so the spanning topic-header rows and the
-  // per-subtopic rows always line up with the items emitted below.
   const gridTemplateRows = React.useMemo(() => {
     const tracks: string[] = [`${headerH}px`];
     for (const section of sections) {
-      if (showSectionHeaders) tracks.push(`${sectionH}px`);
+      if (showSectionHeaders) tracks.push(`minmax(${sectionH}px, auto)`);
       for (let i = 0; i < section.subtopics.length; i++) tracks.push(`minmax(${rowH}px, auto)`);
     }
     return tracks.join(" ");
@@ -149,29 +156,49 @@ export function ProgressMatrix({
   const renderSubtopicRow = (row: FlatRow) => {
     const { sub } = row;
     const topicProgress = progressByTopic[row.topicId] ?? {};
-    const isHotRow = students.every((s) => sel.isSelected(s.id, sub.id));
+    const isHotRow = students.length > 0 && students.every((s) => sel.isSelected(s.id, sub.id));
     const isInfoOpen = openInfoId === sub.id;
+    const nameKey = sub.name.trim().toLowerCase();
+    const isDuplicateName = (duplicateNameInfo.counts.get(nameKey) ?? 0) > 1;
+    const spansMultipleSubjects = (duplicateNameInfo.subjectsByName.get(nameKey)?.size ?? 0) > 1;
+    const matchedAlias = matchedAliasBySubtopicId?.get(sub.id);
+    const distinctSubjectName =
+      row.subjectName && row.subjectName.trim().toLowerCase() !== row.topicName.trim().toLowerCase()
+        ? row.subjectName
+        : undefined;
+    const fullContext = [distinctSubjectName, row.topicName].filter(Boolean).join(" · ");
+    const disambiguatorLabel = isDuplicateName
+      ? spansMultipleSubjects && distinctSubjectName
+        ? `${distinctSubjectName} · ${row.topicName}`
+        : row.topicName
+      : null;
+    const metaCaption = matchedAlias ? `Alias: ${matchedAlias}` : disambiguatorLabel;
+    const ariaSubtopicLabel =
+      isDuplicateName && fullContext ? `${sub.name} (${fullContext})` : sub.name;
+    const rowTitle = fullContext ? `${fullContext} › ${sub.name}` : sub.name;
+
     return (
       <React.Fragment key={sub.id}>
         <div className={styles.rowHeader} data-armed={isHotRow ? "true" : "false"}>
           <button
             type="button"
             className={`tap ${styles.subtopicLabelBtn}`}
-            title={sub.name}
+            title={rowTitle}
             onClick={(e) => {
               if ((e.target as HTMLElement).closest('[data-info-btn="true"]')) return;
               sel.selectRow(sub.id);
             }}
-            aria-label={`Select all children for ${sub.name}`}
+            aria-label={`Select all children for ${ariaSubtopicLabel}`}
             style={{ fontSize: labelFontSize }}
           >
-            {sub.name}
+            <span className={styles.subtopicPrimary}>{sub.name}</span>
+            {metaCaption ? <span className={styles.subtopicMeta}>{metaCaption}</span> : null}
           </button>
           <button
             type="button"
             className="tap"
             data-info-btn="true"
-            aria-label={`About ${sub.name}`}
+            aria-label={`About ${ariaSubtopicLabel}`}
             onClick={(e) => {
               e.stopPropagation();
               if (!onInfoOpen) return;
@@ -200,11 +227,6 @@ export function ProgressMatrix({
           const k = `${s.id}:${sub.id}`;
           const state: ProgressMark = topicProgress[s.id]?.[sub.id] ?? "-";
           const isSel = sel.isSelected(s.id, sub.id);
-          // Edge = this cell is selected AND the neighbor in that direction is
-          // NOT selected (or the matrix/section edge). Edge sides paint 2px;
-          // non-edge sides paint 1px so two adjacent selected cells share a 2px
-          // line instead of doubling to 4px. Vertical neighbors are clamped to
-          // the same topic section so the outline never crosses a header row.
           const left = ci > 0 ? students[ci - 1] : null;
           const right = ci < students.length - 1 ? students[ci + 1] : null;
           const edgeT = isSel && (row.aboveId === null || !sel.isSelected(s.id, row.aboveId));
@@ -224,7 +246,7 @@ export function ProgressMatrix({
               data-edge-l={edgeL ? "true" : "false"}
               onPointerDown={() => handlePointerDown(s.id, sub.id)}
               onPointerEnter={() => handlePointerEnter(s.id, sub.id)}
-              aria-label={`${s.fullName} — ${sub.name}: ${STATUS_LABEL[state]}`}
+              aria-label={`${s.fullName} — ${ariaSubtopicLabel}: ${STATUS_LABEL[state]}`}
             />
           );
         })}
@@ -244,6 +266,7 @@ export function ProgressMatrix({
     >
       <div className={styles.sheetShell}>
         <div
+          ref={gridRef}
           className={`${styles.scrollQuiet} ${styles.sheetGrid}`}
           style={{
             display: "grid",
@@ -254,12 +277,11 @@ export function ProgressMatrix({
             maxHeight: "100%",
           }}
         >
-          {/* corner cell */}
           <div className={styles.cornerCell} style={{ height: headerH }} />
 
-          {/* column headers (children) */}
           {students.map((s) => {
-            const isHotCol = allSubtopicIds.every((sid) => sel.isSelected(s.id, sid));
+            const isHotCol =
+              allSubtopicIds.length > 0 && allSubtopicIds.every((sid) => sel.isSelected(s.id, sid));
             const display = s.preferredName ?? s.fullName.split(" ")[0];
             return (
               <button
@@ -293,12 +315,20 @@ export function ProgressMatrix({
             );
           })}
 
-          {/* section header + rows */}
           {sections.map((section) => {
             const sectionIds = section.subtopics.map((st) => st.id);
             const sectionHot =
               sectionIds.length > 0 &&
+              students.length > 0 &&
               sectionIds.every((sid) => students.every((s) => sel.isSelected(s.id, sid)));
+            const showHeaderSubject =
+              showSubjectInHeaders &&
+              Boolean(section.subjectName) &&
+              section.subjectName!.trim().toLowerCase() !== section.topicName.trim().toLowerCase();
+            const headerAria =
+              showHeaderSubject && section.subjectName
+                ? `Select all cells in ${section.subjectName} — ${section.topicName}`
+                : `Select all cells in ${section.topicName}`;
             return (
               <React.Fragment key={section.topicId}>
                 {showSectionHeaders && (
@@ -307,13 +337,26 @@ export function ProgressMatrix({
                     className={`tap ${styles.topicHeader}`}
                     data-armed={sectionHot ? "true" : "false"}
                     onClick={() => sel.selectSubtopics(sectionIds)}
-                    aria-label={`Select all cells in ${section.topicName}`}
-                    style={{ height: sectionH }}
+                    aria-label={headerAria}
+                    style={{ minHeight: sectionH }}
                   >
                     <span className={styles.topicHeaderLabel}>
+                      {showHeaderSubject && section.subjectName ? (
+                        <>
+                          <span
+                            className={styles.topicHeaderSubject}
+                            style={{ fontSize: mobile ? 11 : 11.5 }}
+                          >
+                            {section.subjectName}
+                          </span>
+                          <span className={styles.topicHeaderSep} aria-hidden="true">
+                            ›
+                          </span>
+                        </>
+                      ) : null}
                       <span
                         style={{
-                          fontSize: mobile ? 11 : 12,
+                          fontSize: mobile ? 11.5 : 12,
                           fontWeight: 600,
                           letterSpacing: "0.02em",
                           color: "var(--color-ink)",

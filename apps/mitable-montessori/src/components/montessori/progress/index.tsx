@@ -17,6 +17,7 @@ import type {
 } from "@/lib/queries/classroom-progress";
 import { classroomGroupsEnabled } from "@/lib/feature-flags";
 import type { MarkingSchema } from "@/lib/progress/marking-schemas";
+import { buildCurriculumSearchIndex, searchCurriculumIndex } from "@/lib/progress/search";
 import { BulkBar } from "./bulk-bar";
 import { BulkSheet } from "./bulk-sheet";
 import { DailyReportsPanel } from "./daily-reports-panel";
@@ -25,14 +26,12 @@ import { ProgressMatrix, type MatrixSection, type SelectionApi } from "./progres
 import "./progress.css";
 import styles from "./progress.module.css";
 import { RecentUpdatesPanel } from "./recent-updates-panel";
+import { ProgressSearchInput } from "./search-input";
 import { SelectionCapsule } from "./selection-capsule";
 import { SubtopicPopover } from "./subtopic-popover";
 
 const ALL_SUBJECTS = "__all__";
 
-/** Horizontal class switcher pills. Used in the mobile Progress layout and the
- *  curriculum-less empty state; the desktop layout shows the same picker inside
- *  the LeftRail. */
 function ClassFilterChips({
   classrooms,
   selectedClassroomId,
@@ -81,10 +80,6 @@ function ClassFilterChips({
   );
 }
 
-/**
- * A compact mobile filter drawer. The previous chip wall made it hard to tell
- * which classroom or part of the curriculum was actually being viewed.
- */
 function MobileProgressFilters({
   classrooms,
   selectedClassroomId,
@@ -94,6 +89,8 @@ function MobileProgressFilters({
   groupsEnabled,
   groupId,
   onGroupChange,
+  isSearching,
+  searchQuery,
   subjects,
   subjectId,
   onSubjectChange,
@@ -109,6 +106,8 @@ function MobileProgressFilters({
   groupsEnabled: boolean;
   groupId: string | null;
   onGroupChange: (id: string | null) => void;
+  isSearching: boolean;
+  searchQuery: string;
   subjects: ClassroomProgressSubject[];
   subjectId: string;
   onSubjectChange: (id: string) => void;
@@ -120,11 +119,13 @@ function MobileProgressFilters({
   const classroomName =
     classrooms.find((classroom) => classroom.id === selectedClassroomId)?.name ?? "Classroom";
   const groupName = groups.find((group) => group.id === groupId)?.name ?? "Whole class";
+  const allSubjectsLabel = isSearching ? "All matching subjects" : "All subjects";
+  const allTopicsLabel = isSearching ? "All matching topics" : "All topics";
   const subjectName =
     subjectId === ALL_SUBJECTS
-      ? "All subjects"
-      : (subjects.find((subject) => subject.id === subjectId)?.name ?? "All subjects");
-  const topicName = topics.find((topic) => topic.id === topicId)?.name ?? "All topics";
+      ? allSubjectsLabel
+      : (subjects.find((subject) => subject.id === subjectId)?.name ?? allSubjectsLabel);
+  const topicName = topics.find((topic) => topic.id === topicId)?.name ?? allTopicsLabel;
   const selectStyle: React.CSSProperties = {
     width: "100%",
     minHeight: 42,
@@ -148,7 +149,7 @@ function MobileProgressFilters({
   return (
     <section
       style={{
-        margin: "12px 16px 8px",
+        margin: "8px 16px 8px",
         border: "1px solid var(--color-border)",
         borderRadius: 14,
         background: "var(--color-surface)",
@@ -166,14 +167,14 @@ function MobileProgressFilters({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
-          padding: "12px 14px",
+          padding: "11px 14px",
           textAlign: "left",
           color: "var(--color-ink)",
         }}
       >
         <span style={{ minWidth: 0 }}>
           <span className="label-cap" style={{ color: "var(--color-ink-muted)" }}>
-            Viewing
+            {isSearching ? "Search scope" : "Viewing"}
           </span>
           <span
             style={{
@@ -186,7 +187,17 @@ function MobileProgressFilters({
               whiteSpace: "nowrap",
             }}
           >
-            {classroomName} · {subjectName} · {topicName}
+            {isSearching
+              ? `“${searchQuery.trim()}” · ${
+                  subjectName.trim().toLowerCase() === topicName.trim().toLowerCase()
+                    ? topicName
+                    : `${subjectName} · ${topicName}`
+                }`
+              : `${classroomName} · ${
+                  subjectName.trim().toLowerCase() === topicName.trim().toLowerCase()
+                    ? topicName
+                    : `${subjectName} · ${topicName}`
+                }`}
             {groupsEnabled && groupId ? ` · ${groupName}` : ""}
           </span>
         </span>
@@ -248,13 +259,13 @@ function MobileProgressFilters({
             </label>
           )}
           <label>
-            <span style={labelStyle}>Subject</span>
+            <span style={labelStyle}>{isSearching ? "Matching subject" : "Subject"}</span>
             <select
               value={subjectId}
               onChange={(event) => onSubjectChange(event.target.value)}
               style={selectStyle}
             >
-              <option value={ALL_SUBJECTS}>All subjects</option>
+              <option value={ALL_SUBJECTS}>{allSubjectsLabel}</option>
               {subjects.map((subject) => (
                 <option key={subject.id} value={subject.id}>
                   {subject.name}
@@ -263,13 +274,13 @@ function MobileProgressFilters({
             </select>
           </label>
           <label>
-            <span style={labelStyle}>Topic</span>
+            <span style={labelStyle}>{isSearching ? "Matching topic" : "Topic"}</span>
             <select
               value={topicId ?? ""}
               onChange={(event) => onTopicChange(event.target.value || null)}
               style={selectStyle}
             >
-              <option value="">All topics</option>
+              <option value="">{allTopicsLabel}</option>
               {topics.map((topic) => (
                 <option key={topic.id} value={topic.id}>
                   {topic.name}
@@ -361,8 +372,6 @@ function useSelection(
     [markingSchema, schemaForSubtopic, selected.size]
   );
 
-  // Toggle every present student across a set of subtopics (a whole topic
-  // section in the grouped view).
   const selectSubtopics = React.useCallback(
     (subtopicIds: string[]) => {
       const nextSchema = schemaForSubtopic(subtopicIds[0] ?? "");
@@ -398,6 +407,26 @@ function useSelection(
     setMarkingSchema("ipm");
   }, []);
 
+  const pruneToVisible = React.useCallback((visibleIds: ReadonlySet<string>) => {
+    setSelected((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const k of prev) {
+        const subtopicId = k.split(":")[1] ?? "";
+        if (visibleIds.has(subtopicId)) next.add(k);
+        else changed = true;
+      }
+      if (!changed) return prev;
+      if (next.size === 0) {
+        setDraftStatus(null);
+        setDraftNote("");
+        setMarkingSchema("ipm");
+      }
+      return next;
+    });
+  }, []);
+
   return {
     selected,
     isSelected,
@@ -406,6 +435,7 @@ function useSelection(
     selectColumn,
     selectSubtopics,
     clear,
+    pruneToVisible,
     draftStatus,
     setDraftStatus,
     draftNote,
@@ -420,16 +450,22 @@ function EmptyState({
   body,
   ctaHref,
   ctaLabel,
+  onAction,
+  actionLabel,
+  actionTestId,
 }: {
   title: string;
   body: string;
   ctaHref?: string;
   ctaLabel?: string;
+  onAction?: () => void;
+  actionLabel?: string;
+  actionTestId?: string;
 }) {
   return (
     <div
       style={{
-        margin: "32px 16px",
+        margin: "24px 16px",
         padding: "32px 24px",
         textAlign: "center",
         border: "1px dashed var(--color-border)",
@@ -451,6 +487,28 @@ function EmptyState({
       >
         {body}
       </div>
+      {onAction && actionLabel && (
+        <button
+          type="button"
+          className="tap"
+          data-testid={actionTestId}
+          onClick={onAction}
+          style={{
+            display: "inline-block",
+            marginTop: 16,
+            padding: "10px 16px",
+            borderRadius: 10,
+            border: 0,
+            background: "var(--color-ink)",
+            color: "var(--color-surface)",
+            fontSize: 13,
+            fontWeight: 500,
+            cursor: "pointer",
+          }}
+        >
+          {actionLabel}
+        </button>
+      )}
       {ctaHref && ctaLabel && (
         <Link
           href={ctaHref}
@@ -491,7 +549,6 @@ export function ProgressFeature() {
     );
   }
 
-  // No active classroom at all (admin or unseated teacher).
   if (!cp) {
     return (
       <div className="progress-root">
@@ -507,7 +564,6 @@ export function ProgressFeature() {
     );
   }
 
-  // Classroom exists but no curriculum is attached yet.
   if (!cp.curriculumAssigned) {
     return (
       <div className="progress-root">
@@ -543,7 +599,6 @@ export function ProgressFeature() {
 
   return (
     <ProgressFeatureLoaded
-      // Remount on class switch so selection/subject/topic reset cleanly.
       key={cp.classroomId}
       groups={cp.groups}
       subjects={cp.subjects}
@@ -570,15 +625,9 @@ function ProgressFeatureLoaded({
   const store = useMontessori();
   const { selectedClassroomId, selectClassroom, classroomBusy } = store;
   const classrooms = store.classrooms.filter((classroom) => classroom.supportsProgress !== false);
-
-  // Group ("team") filtering is gated by a feature flag; the Class picker owns
-  // this slot by default and the Group filter only appears when enabled.
   const groupsEnabled = classroomGroupsEnabled() || groups.length > 0;
 
-  // Group ("team") filter. null = whole class. A group with no present children
-  // still selectable; the grid simply shows an empty-roster message.
   const [groupId, setGroupId] = React.useState<string | null>(null);
-  // Fall back to whole class if the selected group was removed out from under us.
   React.useEffect(() => {
     if (groupId && !groups.some((g) => g.id === groupId)) setGroupId(null);
   }, [groups, groupId]);
@@ -590,6 +639,15 @@ function ProgressFeatureLoaded({
   const presentStudents = React.useMemo(
     () => visibleStudents.filter((s) => s.present),
     [visibleStudents]
+  );
+
+  const subjectNameById = React.useMemo(
+    () => new Map(subjects.map((subject) => [subject.id, subject.name] as const)),
+    [subjects]
+  );
+  const topicById = React.useMemo(
+    () => new Map(topics.map((topic) => [topic.id, topic] as const)),
+    [topics]
   );
   const topicSchemaById = React.useMemo(
     () => new Map(topics.map((topic) => [topic.id, topic.markingSchema] as const)),
@@ -611,24 +669,47 @@ function ProgressFeatureLoaded({
   );
   const sel = useSelection(presentStudents, schemaForSubtopic);
 
-  // Subject filter. ALL_SUBJECTS sentinel = no filter.
+  // Normal browsing subject + topic state (preserved intact while searching).
   const [subjectId, setSubjectId] = React.useState<string>(ALL_SUBJECTS);
-  const visibleTopics = React.useMemo(
+  const browseVisibleTopics = React.useMemo(
     () => (subjectId === ALL_SUBJECTS ? topics : topics.filter((t) => t.subjectId === subjectId)),
     [topics, subjectId]
   );
-
-  // null = "All topics" — the grouped full-curriculum (or full-subject) view.
-  // A topic id drills into just that one topic (the original single-topic grid).
   const [topicId, setTopicId] = React.useState<string | null>(null);
-  // If a subject change leaves the drilled-in topic out of view, fall back to
-  // the grouped view rather than silently jumping to an unrelated topic.
   React.useEffect(() => {
-    if (topicId && !visibleTopics.some((t) => t.id === topicId)) {
+    if (topicId && !browseVisibleTopics.some((t) => t.id === topicId)) {
       setTopicId(null);
       sel.clear();
     }
-  }, [visibleTopics, topicId, sel]);
+  }, [browseVisibleTopics, topicId, sel]);
+
+  // Cross-curriculum search state.
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [searchSubjectId, setSearchSubjectId] = React.useState<string | null>(null);
+  const [searchTopicId, setSearchTopicId] = React.useState<string | null>(null);
+
+  const searchIndex = React.useMemo(
+    () => buildCurriculumSearchIndex(subjects, topics, subtopics),
+    [subjects, topics, subtopics]
+  );
+  const searchResult = React.useMemo(
+    () => searchCurriculumIndex(searchIndex, searchQuery),
+    [searchIndex, searchQuery]
+  );
+  const isSearching = searchResult.isSearching;
+
+  const effectiveSearchSubjectId =
+    isSearching && searchSubjectId && searchResult.matchingSubjectIds.has(searchSubjectId)
+      ? searchSubjectId
+      : null;
+  const effectiveSearchTopicId =
+    isSearching &&
+    searchTopicId &&
+    searchResult.matchingTopicIds.has(searchTopicId) &&
+    (!effectiveSearchSubjectId ||
+      topicById.get(searchTopicId)?.subjectId === effectiveSearchSubjectId)
+      ? searchTopicId
+      : null;
 
   const [info, setInfo] = React.useState<{ subtopicId: string; rect: DOMRect } | null>(null);
   const [sheetOpen, setSheetOpen] = React.useState(false);
@@ -638,9 +719,74 @@ function ProgressFeatureLoaded({
     commandId?: string;
   } | null>(null);
 
-  const currentTopic = topicId ? (visibleTopics.find((t) => t.id === topicId) ?? null) : null;
+  // Scroll preservation across search entry/exit.
+  const desktopGridRef = React.useRef<HTMLDivElement | null>(null);
+  const mobileGridRef = React.useRef<HTMLDivElement | null>(null);
+  const savedScrollRef = React.useRef<{
+    desktopTop: number;
+    desktopLeft: number;
+    mobileTop: number;
+    mobileLeft: number;
+    windowY: number;
+  } | null>(null);
+  const wasSearchingRef = React.useRef(false);
 
-  // Subtopics grouped under their topic, in curriculum order.
+  const handleSearchChange = React.useCallback(
+    (next: string) => {
+      if (!isSearching && next.trim().length > 0) {
+        savedScrollRef.current = {
+          desktopTop: desktopGridRef.current?.scrollTop ?? 0,
+          desktopLeft: desktopGridRef.current?.scrollLeft ?? 0,
+          mobileTop: mobileGridRef.current?.scrollTop ?? 0,
+          mobileLeft: mobileGridRef.current?.scrollLeft ?? 0,
+          windowY: typeof window !== "undefined" ? window.scrollY : 0,
+        };
+      }
+      setSearchQuery(next);
+      setSearchSubjectId(null);
+      setSearchTopicId(null);
+      setInfo(null);
+    },
+    [isSearching]
+  );
+
+  const clearSearch = React.useCallback(() => {
+    setSearchQuery("");
+    setSearchSubjectId(null);
+    setSearchTopicId(null);
+    setInfo(null);
+  }, []);
+
+  const currentBrowseTopic = topicId
+    ? (browseVisibleTopics.find((t) => t.id === topicId) ?? null)
+    : null;
+
+  const railSubjects = React.useMemo(
+    () =>
+      isSearching
+        ? searchIndex.orderedSubjects.filter((s) => searchResult.matchingSubjectIds.has(s.id))
+        : searchIndex.orderedSubjects,
+    [isSearching, searchIndex.orderedSubjects, searchResult.matchingSubjectIds]
+  );
+
+  const railTopics = React.useMemo(
+    () =>
+      isSearching
+        ? searchIndex.orderedTopics.filter(
+            (t) =>
+              searchResult.matchingTopicIds.has(t.id) &&
+              (!effectiveSearchSubjectId || t.subjectId === effectiveSearchSubjectId)
+          )
+        : browseVisibleTopics,
+    [
+      isSearching,
+      searchIndex.orderedTopics,
+      searchResult.matchingTopicIds,
+      effectiveSearchSubjectId,
+      browseVisibleTopics,
+    ]
+  );
+
   const subtopicsByTopic = React.useMemo(() => {
     const m = new Map<string, ClassroomProgressSubtopic[]>();
     for (const st of subtopics) {
@@ -652,23 +798,46 @@ function ProgressFeatureLoaded({
     return m;
   }, [subtopics]);
 
-  // One section when drilled into a single topic; one per visible topic in the
-  // grouped view. Topics with no subtopics are dropped.
   const sections = React.useMemo<MatrixSection[]>(() => {
-    const topicsToShow = currentTopic ? [currentTopic] : visibleTopics;
+    if (isSearching) {
+      const topicsInScope = effectiveSearchTopicId
+        ? railTopics.filter((t) => t.id === effectiveSearchTopicId)
+        : railTopics;
+      return topicsInScope
+        .map((t) => ({
+          topicId: t.id,
+          topicName: t.name,
+          subjectId: t.subjectId,
+          subjectName: subjectNameById.get(t.subjectId),
+          subtopics: searchResult.matchingSubtopicsByTopicId.get(t.id) ?? [],
+        }))
+        .filter((s) => s.subtopics.length > 0);
+    }
+    const topicsToShow = currentBrowseTopic ? [currentBrowseTopic] : browseVisibleTopics;
     return topicsToShow
       .map((t) => ({
         topicId: t.id,
         topicName: t.name,
+        subjectId: t.subjectId,
+        subjectName: subjectNameById.get(t.subjectId),
         subtopics: subtopicsByTopic.get(t.id) ?? [],
       }))
       .filter((s) => s.subtopics.length > 0);
-  }, [currentTopic, visibleTopics, subtopicsByTopic]);
+  }, [
+    isSearching,
+    effectiveSearchTopicId,
+    railTopics,
+    subjectNameById,
+    searchResult.matchingSubtopicsByTopicId,
+    currentBrowseTopic,
+    browseVisibleTopics,
+    subtopicsByTopic,
+  ]);
 
-  const showSectionHeaders = currentTopic === null;
+  const showSectionHeaders = isSearching || currentBrowseTopic === null;
+  const showSubjectInHeaders =
+    isSearching && effectiveSearchSubjectId === null && searchResult.matchingSubjectIds.size > 1;
 
-  // Flat list of every subtopic on screen, with topic context. Drives the
-  // apply path (which groups by topic) and the mastery counts in the left rail.
   const visibleSubtopics = React.useMemo(
     () =>
       sections.flatMap((s) =>
@@ -683,52 +852,97 @@ function ProgressFeatureLoaded({
     [sections, topicSchemaById]
   );
 
-  // ESC clears selection + closes any popover/sheet.
+  // Scroll to top when viewing search matches; restore prior scroll + prune
+  // invisible selections when search clears.
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      sel.clear();
-      setInfo(null);
-      setSheetOpen(false);
-      setComposerOpen(false);
+    if (isSearching) {
+      if (desktopGridRef.current) desktopGridRef.current.scrollTop = 0;
+      if (mobileGridRef.current) mobileGridRef.current.scrollTop = 0;
+    } else if (wasSearchingRef.current) {
+      const visibleIds = new Set(visibleSubtopics.map((st) => st.id));
+      sel.pruneToVisible(visibleIds);
+      const saved = savedScrollRef.current;
+      if (saved) {
+        if (desktopGridRef.current) {
+          desktopGridRef.current.scrollTop = saved.desktopTop;
+          desktopGridRef.current.scrollLeft = saved.desktopLeft;
+        }
+        if (mobileGridRef.current) {
+          mobileGridRef.current.scrollTop = saved.mobileTop;
+          mobileGridRef.current.scrollLeft = saved.mobileLeft;
+        }
+        if (
+          typeof window !== "undefined" &&
+          typeof window.scrollTo === "function" &&
+          window.scrollY !== saved.windowY
+        ) {
+          try {
+            window.scrollTo(0, saved.windowY);
+          } catch {
+            // Ignore in non-scrolling environments (e.g. jsdom).
+          }
+        }
+      }
+    }
+    wasSearchingRef.current = isSearching;
+  }, [
+    isSearching,
+    searchQuery,
+    effectiveSearchSubjectId,
+    effectiveSearchTopicId,
+    visibleSubtopics,
+    sel,
+  ]);
+
+  const searchStatusText = React.useMemo(() => {
+    if (!isSearching) return null;
+    if (searchResult.totalMatchingSubtopics === 0) {
+      return "No matching topics or subtopics";
+    }
+    if (effectiveSearchSubjectId || effectiveSearchTopicId) {
+      return `Showing ${visibleSubtopics.length} of ${searchResult.totalMatchingSubtopics} matches`;
+    }
+    const subLabel = `${searchResult.totalMatchingSubtopics} ${
+      searchResult.totalMatchingSubtopics === 1 ? "subtopic" : "subtopics"
+    }`;
+    const topicLabel = `${searchResult.totalMatchingTopics} ${
+      searchResult.totalMatchingTopics === 1 ? "topic" : "topics"
+    }`;
+    const subjectSuffix =
+      searchResult.totalMatchingSubjects > 1
+        ? ` · ${searchResult.totalMatchingSubjects} subjects`
+        : "";
+    return `${subLabel} · ${topicLabel}${subjectSuffix}`;
+  }, [
+    isSearching,
+    searchResult.totalMatchingSubtopics,
+    searchResult.totalMatchingTopics,
+    searchResult.totalMatchingSubjects,
+    effectiveSearchSubjectId,
+    effectiveSearchTopicId,
+    visibleSubtopics.length,
+  ]);
+
+  const searchSecondaryAction = React.useMemo(() => {
+    if (!isSearching || (!effectiveSearchSubjectId && !effectiveSearchTopicId)) return null;
+    return {
+      label: "Show all",
+      onClick: () => {
+        setSearchSubjectId(null);
+        setSearchTopicId(null);
+      },
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [sel]);
+  }, [isSearching, effectiveSearchSubjectId, effectiveSearchTopicId]);
 
-  const switchTopic = React.useCallback(
-    (id: string | null) => {
-      if (id === topicId) return;
-      sel.clear();
-      setInfo(null);
-      setTopicId(id);
-    },
-    [sel, topicId]
-  );
+  const allSubjectsCount = searchResult.totalMatchingSubtopics;
+  const allTopicsCount = React.useMemo(() => {
+    let sum = 0;
+    for (const t of railTopics) {
+      sum += searchResult.subtopicCountByTopicId.get(t.id) ?? 0;
+    }
+    return sum;
+  }, [railTopics, searchResult.subtopicCountByTopicId]);
 
-  const switchSubject = React.useCallback(
-    (id: string) => {
-      if (id === subjectId) return;
-      sel.clear();
-      setInfo(null);
-      setSubjectId(id);
-    },
-    [sel, subjectId]
-  );
-
-  const switchGroup = React.useCallback(
-    (id: string | null) => {
-      if (id === groupId) return;
-      sel.clear();
-      setInfo(null);
-      setGroupId(id);
-    },
-    [sel, groupId]
-  );
-
-  // Free-form comment composer (opened from the right-rail "New comment"
-  // button). Shares the bottom bar/sheet with cell editing, but in a mode that
-  // drops the IPM swatches and cell count — just a child picker + a note.
   const [composerOpen, setComposerOpen] = React.useState(false);
   const [commentChildId, setCommentChildId] = React.useState<string | null>(null);
   const [commentText, setCommentText] = React.useState("");
@@ -750,13 +964,83 @@ function ProgressFeatureLoaded({
     closeComposer();
   }, [commentChildId, commentText, store, closeComposer]);
 
-  // Cell editing and the comment composer are mutually exclusive — starting a
-  // selection dismisses the composer.
+  // ESC clears selection/popover/sheet first; if none are open, clears active search.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (sel.count > 0 || info !== null || sheetOpen || composerOpen) {
+        sel.clear();
+        setInfo(null);
+        setSheetOpen(false);
+        setComposerOpen(false);
+        return;
+      }
+      if (searchQuery.length > 0) {
+        clearSearch();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sel, info, sheetOpen, composerOpen, searchQuery, clearSearch]);
+
+  const switchTopic = React.useCallback(
+    (id: string | null) => {
+      if (isSearching) {
+        const next = id === effectiveSearchTopicId ? null : id;
+        sel.clear();
+        setInfo(null);
+        setSearchTopicId(next);
+        return;
+      }
+      if (id === topicId) return;
+      sel.clear();
+      setInfo(null);
+      setTopicId(id);
+    },
+    [isSearching, effectiveSearchTopicId, sel, topicId]
+  );
+
+  const switchSubject = React.useCallback(
+    (id: string) => {
+      if (isSearching) {
+        const next = id === ALL_SUBJECTS ? null : id;
+        if (next === effectiveSearchSubjectId) {
+          if (next !== null) {
+            sel.clear();
+            setInfo(null);
+            setSearchSubjectId(null);
+            setSearchTopicId(null);
+          }
+          return;
+        }
+        sel.clear();
+        setInfo(null);
+        setSearchSubjectId(next);
+        setSearchTopicId(null);
+        return;
+      }
+      if (id === subjectId) return;
+      sel.clear();
+      setInfo(null);
+      setSubjectId(id);
+    },
+    [isSearching, effectiveSearchSubjectId, sel, subjectId]
+  );
+
+  const switchGroup = React.useCallback(
+    (id: string | null) => {
+      if (id === groupId) return;
+      sel.clear();
+      setInfo(null);
+      setGroupId(id);
+    },
+    [sel, groupId]
+  );
+
   React.useEffect(() => {
     if (sel.count > 0 && composerOpen) closeComposer();
   }, [sel.count, composerOpen, closeComposer]);
 
-  // Mobile: when selection clears, close the sheet too.
   React.useEffect(() => {
     if (sel.count === 0) setSheetOpen(false);
   }, [sel.count]);
@@ -772,10 +1056,6 @@ function ProgressFeatureLoaded({
   const onApply = () => {
     if (!sel.draftStatus || sel.count === 0) return;
     const metaById = new Map(visibleSubtopics.map((st) => [st.id, st] as const));
-    // Group selected cells by their topic. applyBulkProgress writes one topic's
-    // optimistic progress map per call; the bulk endpoint itself keys on
-    // subtopic, so a grouped (multi-topic) selection just fans out into one
-    // call per topic.
     const byTopic = new Map<
       string,
       {
@@ -786,8 +1066,6 @@ function ProgressFeatureLoaded({
     for (const k of sel.selected) {
       const [studentId, subtopicId] = k.split(":");
       const meta = metaById.get(subtopicId);
-      // Defensive: drop any key that no longer points at a visible subtopic
-      // (e.g. the user changed subject/topic mid-selection).
       if (!meta) continue;
       const group = byTopic.get(meta.topicId) ?? { topicName: meta.topicName, cells: [] };
       group.cells.push({ studentId, subtopicId, subtopicName: meta.name });
@@ -823,11 +1101,7 @@ function ProgressFeatureLoaded({
     const student = students.find((entry) => entry.id === studentId);
     if (!subtopic || !student) return;
 
-    // A teacher can document a classroom moment before deciding whether it is
-    // an introduction, practice, or mastery update. In that case we open the
-    // live camera without writing a progress command at all.
     const openMediaCapture = (commandId?: string) => {
-      // Let the progress tray finish closing before mounting the capture sheet.
       sel.clear();
       setSheetOpen(false);
       window.requestAnimationFrame(() => {
@@ -866,6 +1140,68 @@ function ProgressFeatureLoaded({
   };
 
   const subtopicAtInfo = info ? (subtopics.find((s) => s.id === info.subtopicId) ?? null) : null;
+  const topicAtInfo = subtopicAtInfo ? (topicById.get(subtopicAtInfo.topicId) ?? null) : null;
+  const subjectAtInfo = topicAtInfo ? subjectNameById.get(topicAtInfo.subjectId) : undefined;
+
+  const sheetTopicLabel = React.useMemo(() => {
+    if (!isSearching && currentBrowseTopic) return currentBrowseTopic.name;
+    const topicNames = new Set<string>();
+    for (const k of sel.selected) {
+      const subId = k.split(":")[1] ?? "";
+      const st = visibleSubtopics.find((v) => v.id === subId);
+      if (st) topicNames.add(st.topicName);
+    }
+    if (topicNames.size === 1) return Array.from(topicNames)[0] ?? "Selected cells";
+    return "Selected cells";
+  }, [isSearching, currentBrowseTopic, sel.selected, visibleSubtopics]);
+
+  const activeSubjectIdForControls = isSearching
+    ? (effectiveSearchSubjectId ?? ALL_SUBJECTS)
+    : subjectId;
+  const activeTopicIdForControls = isSearching ? effectiveSearchTopicId : topicId;
+
+  const renderMatrixOrEmpty = (mobile: boolean) => {
+    if (sections.length > 0) {
+      return (
+        <ProgressMatrix
+          sections={sections}
+          showSectionHeaders={showSectionHeaders}
+          showSubjectInHeaders={showSubjectInHeaders}
+          matchedAliasBySubtopicId={searchResult.matchedAliasBySubtopicId}
+          gridRef={mobile ? mobileGridRef : desktopGridRef}
+          students={presentStudents}
+          progressByTopic={store.progressByTopic}
+          sel={matrixSel}
+          mobile={mobile}
+          openInfoId={info?.subtopicId ?? null}
+          onInfoOpen={(subtopicId, rect) =>
+            setInfo((cur) => (cur && cur.subtopicId === subtopicId ? null : { subtopicId, rect }))
+          }
+        />
+      );
+    }
+    if (isSearching) {
+      return (
+        <EmptyState
+          title={`No matches for “${searchQuery.trim()}”`}
+          body="No subjects, topics, or subtopics in this curriculum match those keywords. Try fewer words or search by material name."
+          actionLabel="Clear search"
+          actionTestId={
+            mobile ? "progress-empty-clear-search-mobile" : "progress-empty-clear-search"
+          }
+          onAction={clearSearch}
+        />
+      );
+    }
+    return (
+      <EmptyState
+        title="No topics in this subject yet"
+        body="Add a topic in the curriculum admin to start recording progress here."
+        ctaHref="/admin/curriculum"
+        ctaLabel="Open curriculum admin"
+      />
+    );
+  };
 
   return (
     <div className="progress-root">
@@ -888,7 +1224,7 @@ function ProgressFeatureLoaded({
         }
       />
 
-      {visibleTopics.length === 0 ? (
+      {topics.length === 0 ? (
         <EmptyState
           title="No topics in this subject yet"
           body="Add a topic in the curriculum admin to start recording progress here."
@@ -907,33 +1243,31 @@ function ProgressFeatureLoaded({
               groups={groupsEnabled ? groups : []}
               groupId={groupId}
               onGroupChange={switchGroup}
-              subjects={subjects}
-              subjectId={subjectId === ALL_SUBJECTS ? null : subjectId}
+              searchQuery={searchQuery}
+              onSearchChange={handleSearchChange}
+              onSearchClear={clearSearch}
+              isSearching={isSearching}
+              searchStatusText={searchStatusText}
+              searchSecondaryAction={searchSecondaryAction}
+              subjects={railSubjects}
+              subjectId={
+                activeSubjectIdForControls === ALL_SUBJECTS ? null : activeSubjectIdForControls
+              }
               onSubjectChange={(id) => switchSubject(id ?? ALL_SUBJECTS)}
-              topics={visibleTopics}
-              topicId={topicId}
+              allSubjectsCount={allSubjectsCount}
+              subtopicCountBySubjectId={searchResult.subtopicCountBySubjectId}
+              topics={railTopics}
+              topicId={activeTopicIdForControls}
               onTopicChange={switchTopic}
+              allTopicsCount={allTopicsCount}
+              subtopicCountByTopicId={searchResult.subtopicCountByTopicId}
+              subjectNameById={subjectNameById}
+              showTopicSubjectHint={showSubjectInHeaders}
               students={presentStudents}
               visibleSubtopics={visibleSubtopics}
               progressByTopic={store.progressByTopic}
             />
-            <div className={styles.matrixPane}>
-              {sections.length > 0 && (
-                <ProgressMatrix
-                  sections={sections}
-                  showSectionHeaders={showSectionHeaders}
-                  students={presentStudents}
-                  progressByTopic={store.progressByTopic}
-                  sel={matrixSel}
-                  openInfoId={info?.subtopicId ?? null}
-                  onInfoOpen={(subtopicId, rect) =>
-                    setInfo((cur) =>
-                      cur && cur.subtopicId === subtopicId ? null : { subtopicId, rect }
-                    )
-                  }
-                />
-              )}
-            </div>
+            <div className={styles.matrixPane}>{renderMatrixOrEmpty(false)}</div>
             <div className={styles.recentPanel}>
               <RecentUpdatesPanel
                 entries={store.recentUpdates}
@@ -945,6 +1279,84 @@ function ProgressFeatureLoaded({
 
           {/* Mobile layout */}
           <div className={`lg:hidden ${styles.mobileColumn}`}>
+            <div style={{ margin: "12px 16px 0" }}>
+              <ProgressSearchInput
+                value={searchQuery}
+                onChange={handleSearchChange}
+                onClear={clearSearch}
+                placeholder="Search topics, materials…"
+                statusText={searchStatusText}
+                secondaryAction={searchSecondaryAction}
+                variant="mobile"
+                inputTestId="progress-search-input-mobile"
+                clearTestId="progress-search-clear-mobile"
+              />
+              {isSearching && railSubjects.length > 1 ? (
+                <div
+                  className="scroll-quiet"
+                  style={{
+                    display: "flex",
+                    gap: 6,
+                    overflowX: "auto",
+                    paddingTop: 8,
+                    paddingBottom: 2,
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="tap"
+                    onClick={() => switchSubject(ALL_SUBJECTS)}
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 500,
+                      padding: "5px 10px",
+                      borderRadius: 999,
+                      whiteSpace: "nowrap",
+                      background:
+                        effectiveSearchSubjectId === null
+                          ? "var(--color-ink)"
+                          : "var(--color-surface)",
+                      color:
+                        effectiveSearchSubjectId === null
+                          ? "var(--color-surface)"
+                          : "var(--color-ink-secondary)",
+                      border:
+                        effectiveSearchSubjectId === null
+                          ? "1px solid var(--color-ink)"
+                          : "1px solid var(--color-border)",
+                    }}
+                  >
+                    All ({allSubjectsCount})
+                  </button>
+                  {railSubjects.map((s) => {
+                    const active = effectiveSearchSubjectId === s.id;
+                    const cnt = searchResult.subtopicCountBySubjectId.get(s.id) ?? 0;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className="tap"
+                        onClick={() => switchSubject(s.id)}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 500,
+                          padding: "5px 10px",
+                          borderRadius: 999,
+                          whiteSpace: "nowrap",
+                          background: active ? "var(--color-ink)" : "var(--color-surface)",
+                          color: active ? "var(--color-surface)" : "var(--color-ink-secondary)",
+                          border: active
+                            ? "1px solid var(--color-ink)"
+                            : "1px solid var(--color-border)",
+                        }}
+                      >
+                        {s.name} ({cnt})
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
             <MobileProgressFilters
               classrooms={classrooms}
               selectedClassroomId={selectedClassroomId}
@@ -954,11 +1366,13 @@ function ProgressFeatureLoaded({
               groupsEnabled={groupsEnabled}
               groupId={groupId}
               onGroupChange={switchGroup}
-              subjects={subjects}
-              subjectId={subjectId}
+              isSearching={isSearching}
+              searchQuery={searchQuery}
+              subjects={railSubjects}
+              subjectId={activeSubjectIdForControls}
               onSubjectChange={switchSubject}
-              topics={visibleTopics}
-              topicId={topicId}
+              topics={railTopics}
+              topicId={activeTopicIdForControls}
               onTopicChange={switchTopic}
             />
             <div
@@ -970,22 +1384,7 @@ function ProgressFeatureLoaded({
                 minHeight: 0,
               }}
             >
-              {sections.length > 0 && (
-                <ProgressMatrix
-                  sections={sections}
-                  showSectionHeaders={showSectionHeaders}
-                  students={presentStudents}
-                  progressByTopic={store.progressByTopic}
-                  sel={matrixSel}
-                  mobile
-                  openInfoId={info?.subtopicId ?? null}
-                  onInfoOpen={(subtopicId, rect) =>
-                    setInfo((cur) =>
-                      cur && cur.subtopicId === subtopicId ? null : { subtopicId, rect }
-                    )
-                  }
-                />
-              )}
+              {renderMatrixOrEmpty(true)}
             </div>
             <div style={{ padding: "0 16px 16px" }}>
               <div
@@ -1007,8 +1406,6 @@ function ProgressFeatureLoaded({
         </>
       )}
 
-      {/* Desktop bottom bar — comment composer takes priority over cell editing
-          (a selection can't be active while the composer is open). */}
       <div className="hidden lg:block">
         {composerOpen ? (
           <BulkBar
@@ -1037,7 +1434,6 @@ function ProgressFeatureLoaded({
         )}
       </div>
 
-      {/* Mobile selection capsule + bottom sheet */}
       <div className="lg:hidden">
         {sel.count > 0 && !sheetOpen && !composerOpen && (
           <SelectionCapsule
@@ -1049,7 +1445,7 @@ function ProgressFeatureLoaded({
         {sheetOpen && !composerOpen && (
           <BulkSheet
             mode="cells"
-            topic={currentTopic?.name ?? "Selected cells"}
+            topic={sheetTopicLabel}
             markingSchema={sel.markingSchema}
             count={sel.count}
             draftStatus={sel.draftStatus}
@@ -1081,6 +1477,9 @@ function ProgressFeatureLoaded({
       {info && subtopicAtInfo && (
         <SubtopicPopover
           subtopic={subtopicAtInfo.name}
+          subjectName={subjectAtInfo}
+          topicName={topicAtInfo?.name}
+          aliases={subtopicAtInfo.aliases}
           anchorRect={info.rect}
           onClose={() => setInfo(null)}
         />

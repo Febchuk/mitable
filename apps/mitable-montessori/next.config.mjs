@@ -25,6 +25,7 @@ const nextConfig = {
         "@react-pdf/render",
         "@react-pdf/font",
         "@react-pdf/primitives",
+        "sharp",
       ];
     }
     return config;

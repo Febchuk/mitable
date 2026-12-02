@@ -185,9 +185,10 @@ export async function sendReport(
   if (!alreadyPublished) {
     const { data: room } = await ctx.supabase
       .from("classrooms")
-      .select("school_id")
+      .select("school_id, name")
       .eq("id", source.classroom_id)
       .maybeSingle();
+    snapshot.classroom_name = (room as { name?: string | null } | null)?.name ?? null;
     const { data: school } = room?.school_id
       ? await ctx.supabase.from("schools").select("name").eq("id", room.school_id).maybeSingle()
       : { data: null };
@@ -220,6 +221,7 @@ export async function sendReport(
           "id",
           "student_id",
           "classroom_id",
+          "classroom_name",
           "report_type",
           "report_date",
           "period_start",
