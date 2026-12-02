@@ -202,7 +202,7 @@ describe("PDF generation & UI formatting parity across all report types", () => 
         {
           id: "m1",
           kind: "photo",
-          mimeType: "image/png",
+          mimeType: "image/jpeg",
           url: "/school-brands/the-learning-place.png",
           caption: "Morning spooning work",
         },
