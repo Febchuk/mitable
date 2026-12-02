@@ -157,16 +157,16 @@ describe("ProgressFeature topic/subtopic search UI", () => {
       "pink tower"
     );
 
-    // Both Pink Tower subtopics across Sensorial topics surface with Subject + Topic headers
+    // Both Pink Tower subtopics across Sensorial topics surface cleanly (single matching subject -> topic-only headers)
     expect(within(desktopPane).getByText("2 subtopics · 2 topics")).toBeTruthy();
     expect(
       within(desktopPane).getByRole("button", {
-        name: "Select all cells in Sensorial — Visual Sense",
+        name: "Select all cells in Visual Sense",
       })
     ).toBeTruthy();
     expect(
       within(desktopPane).getByRole("button", {
-        name: "Select all cells in Sensorial — Photographs/Illustrations of building using Montessori materials",
+        name: "Select all cells in Photographs/Illustrations of building using Montessori materials",
       })
     ).toBeTruthy();
 
@@ -311,5 +311,111 @@ describe("ProgressFeature topic/subtopic search UI", () => {
     fireEvent.click(screen.getByTestId("progress-empty-clear-search"));
     expect(searchInput.value).toBe("");
     expect(within(desktopPane).getByText("Golden Bead Layout")).toBeTruthy();
+  });
+
+  it("keeps All subjects browse headers clean without subject prefix and deduplicates matching Subject === Topic names during cross-subject search", () => {
+    const fixture = makeClassroomFixture();
+    fixture.topics = [
+      {
+        id: "t-prac-same",
+        name: "Practical Life",
+        subjectId: "subj-prac",
+        sortOrder: 0,
+        markingSchema: "ipm",
+      },
+      {
+        id: "t-prelim",
+        name: "Preliminary Exercises",
+        subjectId: "subj-prac",
+        sortOrder: 1,
+        markingSchema: "ipm",
+      },
+      {
+        id: "t-visual",
+        name: "Visual Sense",
+        subjectId: "subj-sens",
+        sortOrder: 1,
+        markingSchema: "ipm",
+      },
+    ];
+    fixture.subtopics = [
+      { id: "st-tray", name: "Carry a Tray", topicId: "t-prac-same", sortOrder: 1 },
+      { id: "st-shared", name: "Matching Tray", topicId: "t-prac-same", sortOrder: 2 },
+      { id: "st-spoon", name: "Spoon Transfer Tray", topicId: "t-prelim", sortOrder: 1 },
+      { id: "st-sens-tray", name: "Matching Tray", topicId: "t-visual", sortOrder: 1 },
+    ];
+
+    const { container } = renderProgress(fixture);
+    const desktopPane = container.querySelector(".lg\\:grid") as HTMLElement;
+
+    // 1. Normal non-search All subjects browse view renders topicName only — no subject prefix/chevron
+    const pracBrowseHeader = within(desktopPane).getByRole("button", {
+      name: "Select all cells in Practical Life",
+    });
+    const prelimBrowseHeader = within(desktopPane).getByRole("button", {
+      name: "Select all cells in Preliminary Exercises",
+    });
+    const visualBrowseHeader = within(desktopPane).getByRole("button", {
+      name: "Select all cells in Visual Sense",
+    });
+    expect(pracBrowseHeader.textContent).toBe("Practical Life");
+    expect(prelimBrowseHeader.textContent).toBe("Preliminary Exercises");
+    expect(visualBrowseHeader.textContent).toBe("Visual Sense");
+    expect(
+      within(desktopPane).queryByRole("button", {
+        name: /Select all cells in Practical Life —/,
+      })
+    ).toBeNull();
+
+    // 2. Cross-subject search ("tray" matches Practical Life + Sensorial)
+    const searchInput = screen.getByTestId("progress-search-input") as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: "tray" } });
+    expect(within(desktopPane).getByText(/2 subjects/)).toBeTruthy();
+
+    // Distinct subject & topic -> inline "Subject › Topic" context
+    const prelimSearchHeader = within(desktopPane).getByRole("button", {
+      name: "Select all cells in Practical Life — Preliminary Exercises",
+    });
+    expect(prelimSearchHeader.textContent).toBe("Practical Life›Preliminary Exercises");
+
+    const visualSearchHeader = within(desktopPane).getByRole("button", {
+      name: "Select all cells in Sensorial — Visual Sense",
+    });
+    expect(visualSearchHeader.textContent).toBe("Sensorial›Visual Sense");
+
+    // Matching subject === topic ("Practical Life" / "Practical Life") -> rendered ONCE, never repeated
+    const pracSearchHeader = within(desktopPane).getByRole("button", {
+      name: "Select all cells in Practical Life",
+    });
+    expect(pracSearchHeader.textContent).toBe("Practical Life");
+    expect(
+      within(desktopPane).queryByRole("button", {
+        name: "Select all cells in Practical Life — Practical Life",
+      })
+    ).toBeNull();
+
+    // Left rail topic button for "Practical Life" does not repeat "Practical Life" subtitle
+    const railTopicButtons = Array.from(desktopPane.querySelectorAll("button")).filter((btn) =>
+      btn.textContent?.includes("Carry a Tray") ? false : btn.textContent === "Practical Life2"
+    );
+    expect(railTopicButtons.length).toBeGreaterThanOrEqual(1);
+
+    // Duplicate subtopic ("Matching Tray") under Practical Life / Practical Life deduplicates aria context
+    expect(
+      within(desktopPane).getByRole("button", {
+        name: "Maya Lin — Matching Tray (Practical Life): Not started",
+      })
+    ).toBeTruthy();
+    expect(
+      within(desktopPane).getByRole("button", {
+        name: "Maya Lin — Matching Tray (Sensorial · Visual Sense): Not started",
+      })
+    ).toBeTruthy();
+
+    // SubtopicPopover breadcrumb renders "Practical Life" once instead of "Practical Life · Practical Life"
+    fireEvent.click(within(desktopPane).getByRole("button", { name: "About Carry a Tray" }));
+    const pop = screen.getByRole("dialog", { name: "About Carry a Tray" });
+    expect(within(pop).getByText("Practical Life")).toBeTruthy();
+    expect(within(pop).queryByText("Practical Life · Practical Life")).toBeNull();
   });
 });
