@@ -188,8 +188,16 @@ function MobileProgressFilters({
             }}
           >
             {isSearching
-              ? `“${searchQuery.trim()}” · ${subjectName} · ${topicName}`
-              : `${classroomName} · ${subjectName} · ${topicName}`}
+              ? `“${searchQuery.trim()}” · ${
+                  subjectName.trim().toLowerCase() === topicName.trim().toLowerCase()
+                    ? topicName
+                    : `${subjectName} · ${topicName}`
+                }`
+              : `${classroomName} · ${
+                  subjectName.trim().toLowerCase() === topicName.trim().toLowerCase()
+                    ? topicName
+                    : `${subjectName} · ${topicName}`
+                }`}
             {groupsEnabled && groupId ? ` · ${groupName}` : ""}
           </span>
         </span>
@@ -827,7 +835,8 @@ function ProgressFeatureLoaded({
   ]);
 
   const showSectionHeaders = isSearching || currentBrowseTopic === null;
-  const showSubjectInHeaders = isSearching || (subjectId === ALL_SUBJECTS && subjects.length > 1);
+  const showSubjectInHeaders =
+    isSearching && effectiveSearchSubjectId === null && searchResult.matchingSubjectIds.size > 1;
 
   const visibleSubtopics = React.useMemo(
     () =>

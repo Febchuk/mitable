@@ -162,10 +162,14 @@ export function ProgressMatrix({
     const isDuplicateName = (duplicateNameInfo.counts.get(nameKey) ?? 0) > 1;
     const spansMultipleSubjects = (duplicateNameInfo.subjectsByName.get(nameKey)?.size ?? 0) > 1;
     const matchedAlias = matchedAliasBySubtopicId?.get(sub.id);
-    const fullContext = [row.subjectName, row.topicName].filter(Boolean).join(" · ");
+    const distinctSubjectName =
+      row.subjectName && row.subjectName.trim().toLowerCase() !== row.topicName.trim().toLowerCase()
+        ? row.subjectName
+        : undefined;
+    const fullContext = [distinctSubjectName, row.topicName].filter(Boolean).join(" · ");
     const disambiguatorLabel = isDuplicateName
-      ? spansMultipleSubjects && row.subjectName
-        ? `${row.subjectName} · ${row.topicName}`
+      ? spansMultipleSubjects && distinctSubjectName
+        ? `${distinctSubjectName} · ${row.topicName}`
         : row.topicName
       : null;
     const metaCaption = matchedAlias ? `Alias: ${matchedAlias}` : disambiguatorLabel;
@@ -317,8 +321,12 @@ export function ProgressMatrix({
               sectionIds.length > 0 &&
               students.length > 0 &&
               sectionIds.every((sid) => students.every((s) => sel.isSelected(s.id, sid)));
+            const showHeaderSubject =
+              showSubjectInHeaders &&
+              Boolean(section.subjectName) &&
+              section.subjectName!.trim().toLowerCase() !== section.topicName.trim().toLowerCase();
             const headerAria =
-              showSubjectInHeaders && section.subjectName
+              showHeaderSubject && section.subjectName
                 ? `Select all cells in ${section.subjectName} — ${section.topicName}`
                 : `Select all cells in ${section.topicName}`;
             return (
@@ -333,9 +341,14 @@ export function ProgressMatrix({
                     style={{ minHeight: sectionH }}
                   >
                     <span className={styles.topicHeaderLabel}>
-                      {showSubjectInHeaders && section.subjectName ? (
+                      {showHeaderSubject && section.subjectName ? (
                         <>
-                          <span className={styles.topicHeaderSubject}>{section.subjectName}</span>
+                          <span
+                            className={styles.topicHeaderSubject}
+                            style={{ fontSize: mobile ? 11 : 11.5 }}
+                          >
+                            {section.subjectName}
+                          </span>
                           <span className={styles.topicHeaderSep} aria-hidden="true">
                             ›
                           </span>

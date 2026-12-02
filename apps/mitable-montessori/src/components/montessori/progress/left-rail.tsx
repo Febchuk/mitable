@@ -239,9 +239,13 @@ export function LeftRail({
               {topics.map((t) => {
                 const subCount = subtopicCountByTopicId.get(t.id) ?? 0;
                 const isActive = topicId === t.id;
-                const subjHint = showTopicSubjectHint
+                const rawSubjName = showTopicSubjectHint
                   ? subjectNameById.get(t.subjectId)
                   : undefined;
+                const subjHint =
+                  rawSubjName && rawSubjName.trim().toLowerCase() !== t.name.trim().toLowerCase()
+                    ? rawSubjName
+                    : undefined;
                 return (
                   <button
                     key={t.id}

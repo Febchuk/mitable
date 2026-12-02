@@ -23,7 +23,11 @@ export function SubtopicPopover({
 }: SubtopicPopoverProps) {
   const ref = React.useRef<HTMLDivElement | null>(null);
   const desc = SUBTOPIC_INFO[subtopic] || "Description coming soon for this subtopic.";
-  const breadcrumb = [subjectName, topicName].filter(Boolean).join(" · ");
+  const distinctSubjectName =
+    subjectName && topicName && subjectName.trim().toLowerCase() === topicName.trim().toLowerCase()
+      ? undefined
+      : subjectName;
+  const breadcrumb = [distinctSubjectName, topicName].filter(Boolean).join(" · ");
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
