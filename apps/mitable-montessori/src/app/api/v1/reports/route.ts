@@ -8,6 +8,8 @@ import { termSkillsSection } from "@/lib/reports/term-skills";
 import { withDirectorComment } from "@/lib/reports/director-comment";
 import { withTermFeedback } from "@/lib/reports/term-feedback";
 import { NextResponse } from "next/server";
+import { endOfTermHeader } from "@/lib/reports/end-of-term-header-server";
+import { withAttendanceSection } from "@/lib/reports/end-of-term-header";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireUser } from "@/lib/api/auth";
 import { auditLog } from "@/lib/audit/log";
@@ -397,6 +399,28 @@ export async function POST(req: Request) {
     }
   }
 
+  let title = `${firstName} — ${dayLabel}`;
+  if (input.kind === "Major" && termId) {
+    // TLP: "End of Term Report · Session 2026/2027 · Term I", with present and absent days
+    // that add up to the term's school days.
+    const header = await endOfTermHeader(supabase, {
+      schoolId: auth.user.schoolId,
+      studentId: input.childId,
+      termId,
+    });
+    if (header) {
+      title = header.title;
+      const withAttendance = withAttendanceSection(
+        sections ?? [],
+        sectionMeta,
+        termId,
+        header.attendanceText
+      );
+      sections = withAttendance.sections;
+      sectionMeta = withAttendance.sectionMeta;
+    }
+  }
+
   const { data: reusable } =
     input.kind === "Daily"
       ? await supabase
@@ -451,7 +475,7 @@ export async function POST(req: Request) {
       term_id: termId,
       toddler_daily_log_id: toddlerDailyLogId,
       status: "draft",
-      title: `${firstName} — ${dayLabel}`,
+      title,
       body: null,
       sections,
       template_id:

@@ -21,6 +21,7 @@ import {
   Sparkles,
   Users,
   X,
+  ClipboardCheck,
 } from "lucide-react";
 import { CalendarBlank, HouseSimple, PencilSimple, SquaresFour } from "@phosphor-icons/react";
 import { AgentChat } from "@/components/chat/agent/AgentChat";
@@ -120,6 +121,11 @@ const ADMIN_NAV_CORE: NavItem[] = [
   { href: "/admin/routines", label: "Routines", icon: <ListChecks {...lu} /> },
   { href: "/admin/terms", label: "Terms", icon: <CalendarRange {...lu} /> },
   { href: "/admin/grades", label: "Grades", icon: <GraduationCap {...lu} /> },
+  {
+    href: "/admin/reports/term-review",
+    label: "End-of-term review",
+    icon: <ClipboardCheck {...lu} />,
+  },
   ...(adminReportTemplatesEnabled()
     ? [{ href: "/admin/report-templates", label: "Templates", icon: <LayoutTemplate {...lu} /> }]
     : []),

@@ -14,7 +14,7 @@ Local implementation, not deployed. Based on `0e614cf4` (the existing end-of-ter
 
 ## Pending database enforcement — do not call this deployed or authorization-complete
 
-Migration: `apps/mitable-montessori/supabase/migrations/20261208060000_end_of_term_publication_authorization.sql`.
+Migration: `apps/mitable-montessori/supabase/migrations/20261208172655_end_of_term_publication_authorization.sql`.
 
 The Captain explicitly prohibited applying this migration to the shared database without approval. Application authorization is implemented locally; direct-database enforcement remains pending there.
 

@@ -6,6 +6,10 @@ export type SchoolTerm = {
   startDate: string;
   endDate: string;
   sortOrder: number;
+  /** Academic session, e.g. "2026/2027". Null until an admin sets it. */
+  session?: string | null;
+  /** Official school days in the term. Null until an admin sets it. */
+  schoolDays?: number | null;
 };
 
 export type SchoolTermPeriod = {
@@ -34,7 +38,7 @@ export async function getSchoolTerm(
 ): Promise<SchoolTerm | null> {
   const { data, error } = await supabase
     .from("school_terms")
-    .select("id, name, start_date, end_date, sort_order")
+    .select("*")
     .eq("school_id", schoolId)
     .eq("id", termId)
     .maybeSingle();
@@ -42,13 +46,20 @@ export async function getSchoolTerm(
   return data ? rowToTerm(data as Record<string, unknown>) : null;
 }
 
-function rowToTerm(row: Record<string, unknown>): SchoolTerm {
+export function rowToTerm(row: Record<string, unknown>): SchoolTerm {
   return {
     id: row.id as string,
     name: row.name as string,
     startDate: row.start_date as string,
     endDate: row.end_date as string,
     sortOrder: (row.sort_order as number) ?? 0,
+    session: typeof row.session === "string" && row.session.trim() ? row.session.trim() : null,
+    schoolDays:
+      typeof row.school_days === "number" &&
+      Number.isInteger(row.school_days) &&
+      row.school_days > 0
+        ? row.school_days
+        : null,
   };
 }
 
@@ -58,7 +69,7 @@ export async function listSchoolTerms(
 ): Promise<SchoolTerm[]> {
   const { data, error } = await supabase
     .from("school_terms")
-    .select("id, name, start_date, end_date, sort_order")
+    .select("*")
     .eq("school_id", schoolId)
     .order("start_date", { ascending: false });
   if (error) throw new Error(error.message);

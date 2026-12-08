@@ -4,22 +4,17 @@ import { buildToddlerDailyReportSections, toddlerReportDayWindow } from "./toddl
 import { buildReportPdfBlocks } from "@/lib/pdf/sections-to-pdf-sections";
 
 const args = { schoolId: "school", classroomId: ROOM, studentId: CHILD, reportDate: DAY };
-it("combines care, marks, notes and an overview in saved parent report blocks", async () => {
+it("combines care, marks and notes in saved parent report blocks, without a summary", async () => {
   const fixture = toddlerReportFixture();
   const built = await buildToddlerDailyReportSections(fixture.db, args);
   expect(built.toddlerDailyLogId).toBe("log");
-  expect(built.sections.map((s) => s.heading)).toEqual([
-    "Daily overview",
-    "Daily log",
-    "Practical Life",
-  ]);
+  expect(built.sections.map((s) => s.heading)).toEqual(["Daily log", "Practical Life"]);
   const blocks = JSON.stringify(buildReportPdfBlocks(built.sections, built.sectionMeta));
   for (const text of [
     "Cheerful",
     "Slept briefly",
     "Painting",
     "Stringing",
-    "Practicing",
     "Threaded three beads independently.",
     "Shared the paintbrush.",
   ])

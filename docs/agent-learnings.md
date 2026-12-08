@@ -10,3 +10,8 @@
 - **Observed failure (19 November browser verification):** A middleware file beside the repository root was ignored while the app lived under `src/app`. Unit tests of the function passed without proving Next.js actually ran it. Check the compiled middleware manifest and the signed-out browser journey after routing changes.
 
 Use [conversation-learnings](../skills/conversation-learnings/SKILL.md) to maintain these entries. Keep unverified explanations out of this file.
+
+## TLP end-of-term reports — 8 December 2026
+
+- **Observed (TLP feedback, 8 December):** TLP expected the admin "Templates" editor to control the whole report. It only controls body sections; header, attendance, review/publish and downloads were hard-coded. When TLP asks for a "template" change, check whether it sits outside template sections before saying it's configurable.
+- **Explicit product decision (TLP feedback relayed by Mikun, 8 December):** The head of learning publishes end-of-term reports a class at a time; publishing from the review desk is her approval, so drafts need no separate one-by-one approval. Present + absent days must add up to the term's school days.
