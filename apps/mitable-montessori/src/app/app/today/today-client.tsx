@@ -344,7 +344,7 @@ export default function TodayClient({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 600 }}>{d.studentName}</div>
                   <div style={{ fontSize: 11, color: "var(--color-ink-muted)" }}>
-                    {d.reportType === "daily" ? "Daily report" : "End-of-term report"}
+                    {d.reportType === "daily" ? "Daily report" : "Major report"}
                     {d.title ? ` · ${d.title}` : ""}
                   </div>
                 </div>

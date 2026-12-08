@@ -40,7 +40,7 @@ function listRow(overrides: Partial<ReportListRow>): ReportListRow {
   };
 }
 
-describe("end-of-term report labelling", () => {
+describe("major report labelling", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
@@ -49,27 +49,27 @@ describe("end-of-term report labelling", () => {
   });
 
   it.each(["teacher", "admin"] as const)(
-    "offers an End-of-term option in the %s reports Show dropdown",
+    "offers a Major option in the %s reports Show dropdown",
     (variant) => {
       render(<ReportsListView reports={[listRow({})]} variant={variant} />);
       const show = screen.getByRole("combobox", { name: "Show" }) as HTMLSelectElement;
       const labels = Array.from(show.options).map((o) => o.textContent);
-      expect(labels).toContain("End-of-term");
-      expect(labels).not.toContain("Major");
-      expect(show.querySelector('option[value="major"]')?.textContent).toBe("End-of-term");
+      expect(labels).toContain("Major");
+      expect(labels).not.toContain("End-of-term");
+      expect(show.querySelector('option[value="major"]')?.textContent).toBe("Major");
       cleanup();
     }
   );
 
-  it("labels a major report row as End-of-term, not Major", () => {
+  it("labels a major report row as Major, not End-of-term", () => {
     render(
       <ReportsListView
         reports={[listRow({}), listRow({ id: "r-daily", reportType: "daily", title: "Daily" })]}
         variant="admin"
       />
     );
-    expect(screen.getAllByText("End-of-term").length).toBeGreaterThan(0);
-    expect(screen.queryByText("Major")).toBeNull();
+    expect(screen.getAllByText("Major").length).toBeGreaterThan(0);
+    expect(screen.queryByText("End-of-term")).toBeNull();
 
     const show = screen.getByRole("combobox", { name: "Show" }) as HTMLSelectElement;
     fireEvent.change(show, { target: { value: "major" } });

@@ -794,7 +794,7 @@ export function ReportDetail({
       : report.reportType === "daily"
         ? "Daily"
         : report.reportType === "major"
-          ? "End-of-term"
+          ? "Major"
           : "Incident";
 
   const handleApprove = React.useCallback(async () => {
