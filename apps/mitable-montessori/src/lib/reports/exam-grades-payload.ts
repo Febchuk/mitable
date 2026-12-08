@@ -25,17 +25,43 @@ export type ExamGradeBreakdownRow = {
   total: number;
 };
 
+/** Attendance for the report's term. Half days count as attended and are also listed separately. */
+export type ExamGradeAttendance = {
+  daysPresent: number;
+  daysAbsent: number;
+  halfDays: number;
+};
+
 export type ExamGradeReportSummary = {
   averagePercentage: number;
   comment: string | null;
   rows?: ExamGradeBreakdownRow[];
   overallGradeLabel?: string | null;
+  attendance?: ExamGradeAttendance | null;
 };
+
+/** "42 of 45 days" (with half days noted), or null when no attendance was marked in the term. */
+export function formatDaysAttended(
+  attendance: ExamGradeAttendance | null | undefined
+): string | null {
+  if (!attendance) return null;
+  const marked = attendance.daysPresent + attendance.daysAbsent;
+  if (marked === 0) return null;
+  const halfDays =
+    attendance.halfDays > 0
+      ? ` (including ${attendance.halfDays} half ${attendance.halfDays === 1 ? "day" : "days"})`
+      : "";
+  return `${attendance.daysPresent} of ${marked} days${halfDays}`;
+}
 
 export function summarizeExamGrades(
   rows: ExamGradeReportRow[],
   comment: string | null,
-  options?: { includeBreakdown: boolean; overallGradeLabel: string | null }
+  options?: {
+    includeBreakdown: boolean;
+    overallGradeLabel: string | null;
+    attendance?: ExamGradeAttendance | null;
+  }
 ): ExamGradeReportSummary | null {
   if (rows.length === 0) return null;
   const averagePercentage =
@@ -54,6 +80,7 @@ export function summarizeExamGrades(
             total: row.percentage,
           })),
           overallGradeLabel: options.overallGradeLabel,
+          ...(options.attendance ? { attendance: options.attendance } : {}),
         }
       : {}),
   };
@@ -118,7 +145,23 @@ export function decodeExamGrades(value: string): ExamGradeReportSummary | null {
       !["A", "B", "C", "D"].includes(summary.overallGradeLabel as string)
     )
       return null;
+    let attendance: ExamGradeAttendance | null | undefined;
+    if (summary.attendance != null) {
+      const raw = summary.attendance as Record<string, unknown>;
+      const counts = [raw.daysPresent, raw.daysAbsent, raw.halfDays];
+      if (
+        typeof raw !== "object" ||
+        counts.some((count) => typeof count !== "number" || !Number.isInteger(count) || count < 0)
+      )
+        return null;
+      attendance = {
+        daysPresent: raw.daysPresent as number,
+        daysAbsent: raw.daysAbsent as number,
+        halfDays: raw.halfDays as number,
+      };
+    }
     return {
+      ...(attendance ? { attendance } : {}),
       averagePercentage: summary.averagePercentage,
       comment: summary.comment as string | null,
       ...(rows ? { rows } : {}),
@@ -141,6 +184,8 @@ export function examGradesToReadableText(value: string): string {
     ) ?? [];
   results.push(`Overall average: ${summary.averagePercentage}%`);
   if (summary.overallGradeLabel) results.push(`Overall grade: ${summary.overallGradeLabel}`);
+  const daysAttended = formatDaysAttended(summary.attendance);
+  if (daysAttended) results.push(`Days attended: ${daysAttended}`);
   if (summary.comment) results.push(`Comments: ${summary.comment}`);
   return results.join("\n");
 }

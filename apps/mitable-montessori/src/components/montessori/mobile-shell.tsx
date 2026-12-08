@@ -119,6 +119,7 @@ const ADMIN_NAV_CORE: NavItem[] = [
   { href: "/admin/curriculum", label: "Curriculum", icon: <Book {...lu} /> },
   { href: "/admin/routines", label: "Routines", icon: <ListChecks {...lu} /> },
   { href: "/admin/terms", label: "Terms", icon: <CalendarRange {...lu} /> },
+  { href: "/admin/grades", label: "Grades", icon: <GraduationCap {...lu} /> },
   ...(adminReportTemplatesEnabled()
     ? [{ href: "/admin/report-templates", label: "Templates", icon: <LayoutTemplate {...lu} /> }]
     : []),
