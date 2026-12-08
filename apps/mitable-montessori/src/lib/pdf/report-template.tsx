@@ -15,7 +15,7 @@ import {
 import { STATUS_LABEL, type ProgressMark } from "@/lib/progress/marking-schemas";
 import type { ReportMediaItem } from "@/lib/media/report-media";
 import type { termSkillsForDisplay } from "@/lib/reports/term-skills";
-import type { ExamGradeReportSummary } from "@/lib/reports/exam-grades-payload";
+import { formatDaysAttended, type ExamGradeReportSummary } from "@/lib/reports/exam-grades-payload";
 import {
   parseToddlerDailyLogItems,
   type ToddlerRoutineKind,
@@ -1158,6 +1158,11 @@ function ExamGradesBlock({ block }: { block: Extract<ReportPdfBlock, { kind: "ex
                 ? ` · Overall grade: ${block.summary.overallGradeLabel}`
                 : ""}
             </Text>
+            {formatDaysAttended(block.summary.attendance) ? (
+              <Text style={s.examSummaryComment}>
+                Days attended: {formatDaysAttended(block.summary.attendance)}
+              </Text>
+            ) : null}
             <Text style={s.examSummaryComment}>
               Comments: {block.summary.comment?.trim() || "—"}
             </Text>

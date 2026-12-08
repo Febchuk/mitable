@@ -50,7 +50,7 @@ function formatUpdatedShort(iso: string): string {
 
 function reportKindLabel(t: AdminPendingReport["reportType"]): string {
   if (t === "daily") return "Daily";
-  if (t === "major") return "Major";
+  if (t === "major") return "End-of-term";
   return "Incident";
 }
 

@@ -61,7 +61,7 @@ function kindLabel(t: ReportListRow["reportType"]): string {
   if (t === "project") return "Project letter";
   if (t === "sen") return "SEN";
   if (t === "daily") return "Daily";
-  if (t === "major") return "Major";
+  if (t === "major") return "End-of-term";
   return "Incident";
 }
 
@@ -149,7 +149,7 @@ export function ReportsListView({
         { value: "approved", label: "Approved" },
         { value: "sent", label: "Sent" },
         { value: "daily", label: "Daily" },
-        { value: "major", label: "Major" },
+        { value: "major", label: "End-of-term" },
         { value: "incident", label: "Incident" },
         { value: "sen", label: "SEN" },
         { value: "project", label: "Project letters" },
@@ -160,7 +160,7 @@ export function ReportsListView({
         { value: "awaiting", label: "Awaiting review" },
         { value: "sent", label: "Sent" },
         { value: "daily", label: "Daily" },
-        { value: "major", label: "Major" },
+        { value: "major", label: "End-of-term" },
         { value: "incident", label: "Incident" },
         { value: "sen", label: "SEN" },
         { value: "project", label: "Project letters" },

@@ -48,6 +48,22 @@ export type ElementaryGradesPageData = {
   gradingScale: GradingScale | null;
 };
 
+async function listSchoolElementaryClassrooms(
+  admin: ReturnType<typeof createAdminClient>,
+  schoolId: string
+): Promise<Array<{ id: string; name: string }>> {
+  const { data, error } = await admin
+    .from("classrooms")
+    .select("id, name, code")
+    .eq("school_id", schoolId)
+    .eq("status", "active")
+    .order("name");
+  if (error) throw new Error(error.message);
+  return (data ?? [])
+    .filter((room) => isElementaryClassroomCode(room.code as string | null))
+    .map((room) => ({ id: room.id as string, name: room.name as string }));
+}
+
 function isMissingTermCommentsTable(error: { code?: string; message?: string } | null): boolean {
   return (
     error?.code === "PGRST205" ||
@@ -55,16 +71,23 @@ function isMissingTermCommentsTable(error: { code?: string; message?: string } |
   );
 }
 
+/**
+ * Teachers get their own elementary classrooms. Admins get every active elementary classroom in
+ * their school, read-only, so leadership can see what teachers have entered per class or team.
+ */
 export async function getElementaryGradesPageData(): Promise<ElementaryGradesPageData | null> {
   const ctx = await getCurrentUserContext();
-  if (!ctx || ctx.role !== "teacher") return null;
-
-  const classrooms = (await listTeacherClassroomsForCurrentUser()).filter((classroom) =>
-    isElementaryClassroomCode(classroom.code)
-  );
-  if (classrooms.length === 0) return null;
+  if (!ctx || (ctx.role !== "teacher" && ctx.role !== "admin")) return null;
 
   const admin = createAdminClient();
+  const classrooms =
+    ctx.role === "admin"
+      ? await listSchoolElementaryClassrooms(admin, ctx.schoolId)
+      : (await listTeacherClassroomsForCurrentUser()).filter((classroom) =>
+          isElementaryClassroomCode(classroom.code)
+        );
+  if (classrooms.length === 0) return null;
+
   const classroomIds = classrooms.map((classroom) => classroom.id);
   const [terms, enrollmentResp, gradesResp, termCommentsResp, gradingScale, classroomResp] =
     await Promise.all([

@@ -64,6 +64,7 @@ beforeEach(() => {
   mocks.classroomCode = "Lower Elementary";
   mocks.agent.mockReset();
   fixture = toddlerReportFixture();
+  fixture.tables.users = [{ id: "admin", role: "admin", status: "active", school_id: "school" }];
   fixture.tables.classrooms[0].code = "Lower Elementary";
   fixture.tables.student_progress_history = [];
   fixture.tables.school_terms = [
@@ -210,12 +211,37 @@ it("refreshes saved grades and comments on reopen and regeneration while keeping
   expect(report.term_id).toBe(FUTURE);
   expect(mocks.agent).not.toHaveBeenCalled();
 });
+it("rejects stale class score edits and preserves existing grade comments", async () => {
+  await saveResults();
+  const grade = fixture.tables.elementary_exam_grades[0];
+  grade.updated_at = "current-version";
+  grade.comments = "Existing assessment feedback";
+  const input = {
+    id: grade.id,
+    classroomId: ROOM,
+    studentId: CHILD,
+    termId: FUTURE,
+    subject: grade.subject,
+    assessmentName: grade.assessment_name,
+    caScore: 20,
+    aflScore: 30,
+    classParticipationScore: 10,
+  };
+  const oldPercentage = grade.percentage;
+  expect((await saveGrade(req({ ...input, expectedUpdatedAt: "stale-version" }))).status).toBe(409);
+  expect(grade.percentage).toBe(oldPercentage);
+  expect((await saveGrade(req({ ...input, expectedUpdatedAt: "current-version" }))).status).toBe(
+    200
+  );
+  expect(grade.percentage).toBe(60);
+  expect(grade.comments).toBe("Existing assessment feedback");
+});
 it("snapshots the latest saved results at send and freezes the sent document", async () => {
   await saveResults();
   const report = await createReport(FUTURE);
   fixture.tables.elementary_term_grade_comments[0].comment = "Final saved comment.";
   await sendReport(
-    { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+    { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
     [GUARDIAN],
     { [GUARDIAN]: "parent@example.test" }
   );
@@ -349,7 +375,7 @@ it("shows the term's furthest milestone on preview and send, then freezes it for
   expect(grid(report)?.[0].status).toBe("mastered");
   expect(grid((await getReport(String(report.id)))!)?.[0].status).toBe("mastered");
   await sendReport(
-    { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+    { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
     [],
     {}
   );
@@ -391,7 +417,7 @@ it("keeps manual term skills through save, reopen, regeneration, send and parent
   ).toBe(200);
   expect(mocks.agent).not.toHaveBeenCalled();
   await sendReport(
-    { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+    { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
     [],
     {}
   );
@@ -468,7 +494,7 @@ it("computes the subject total from components and snapshots the overall letter 
   expect(summary((await getReport(String(report.id)))!)?.overallGradeLabel).toBe("B");
   fixture.tables.elementary_grading_scales[0].a_min = 65;
   await sendReport(
-    { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+    { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
     [],
     {}
   );
@@ -706,7 +732,7 @@ it.each([false, true])(
         expect(draftedHeadings).not.toContain(field.heading);
     } else expect(mocks.agent).not.toHaveBeenCalled();
     await sendReport(
-      { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+      { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
       [],
       {}
     );
@@ -749,7 +775,7 @@ it("lets an admin add the director's comment separately and keeps it through reo
   ).toBe(200);
   expect(mocks.agent).not.toHaveBeenCalled();
   await sendReport(
-    { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+    { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
     [],
     {}
   );
@@ -895,7 +921,7 @@ it.each([
     "Teacher's comment",
   ]);
   await sendReport(
-    { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+    { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
     [],
     {}
   );
@@ -942,7 +968,7 @@ it("preserves a configured field order and omitted blocks across reopening, draf
     "Teacher's saved message."
   );
   await sendReport(
-    { supabase: fixture.db, reportId: String(report.id), actorUserId: "teacher" },
+    { supabase: fixture.db, reportId: String(report.id), actorUserId: "admin" },
     [],
     {}
   );

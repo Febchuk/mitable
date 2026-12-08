@@ -8,6 +8,7 @@ import { SendReportSchema } from "@/lib/schemas/report";
 import { sendReport, WorkflowError } from "@/lib/reports/workflow";
 import { drainPendingReports, StubEmailSender } from "@/lib/admin/email-worker";
 import { ResendEmailSender } from "@/lib/email/resend";
+import { canPublishEndOfTerm } from "@/lib/reports/publication-access";
 
 export async function POST(req: Request) {
   const auth = await requireUser();
@@ -21,6 +22,20 @@ export async function POST(req: Request) {
   const visibleReport = await getReport(parsed.data.reportId);
   if (!visibleReport) {
     return NextResponse.json({ error: "Report not found" }, { status: 404 });
+  }
+  if (
+    visibleReport.reportType === "major" &&
+    !(await canPublishEndOfTerm(
+      createAdminClient(),
+      auth.user.userId,
+      visibleReport.classroomId,
+      visibleReport.studentId
+    ))
+  ) {
+    return NextResponse.json(
+      { error: "Only an active school admin can publish end-of-term results." },
+      { status: 403 }
+    );
   }
 
   if (visibleReport.reportType === "project" && !projectLetterHasContent(visibleReport)) {
@@ -130,7 +145,7 @@ export async function POST(req: Request) {
     if (err instanceof WorkflowError) {
       return NextResponse.json(
         { error: err.message, code: err.code },
-        { status: err.code === "not_found" ? 404 : 409 }
+        { status: err.code === "not_found" ? 404 : err.code === "forbidden" ? 403 : 409 }
       );
     }
     return NextResponse.json({ error: (err as Error).message }, { status: 500 });

@@ -4,6 +4,7 @@ import {
   getStudentTermGradeFeedback,
   listStudentExamGradesForTerm,
 } from "@/lib/queries/elementary-grades";
+import { getStudentTermAttendance } from "@/lib/queries/student-term-attendance";
 import { encodeExamGrades, summarizeExamGrades } from "./exam-grades-payload";
 
 type Section = { id: string; heading: string; paragraphs: { id: string; html: string }[] };
@@ -43,10 +44,16 @@ export async function elementaryGradeSnapshot(
   };
   const grades = await listStudentExamGradesForTerm(scope);
   const feedback = await getStudentTermGradeFeedback(scope, grades);
+  const attendance = await getStudentTermAttendance({
+    schoolId: scope.schoolId,
+    studentId: scope.studentId,
+    termId: scope.termId,
+  });
   const html = encodeExamGrades(
     summarizeExamGrades(grades, feedback.comment, {
       includeBreakdown: true,
       overallGradeLabel: feedback.overallGradeLabel,
+      attendance,
     })
   );
   return {

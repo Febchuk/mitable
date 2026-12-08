@@ -48,7 +48,7 @@ export function ReportModalsHost({
       <AiScoreDialog open={open === "score"} onClose={onClose} report={report} />
       <HistoryDialog open={open === "history"} onClose={onClose} report={report} />
       <SendToParentsDialog
-        open={open === "send"}
+        open={open === "send" && (report.reportType !== "major" || isAdmin)}
         onOpenChange={(v) => !v && onClose()}
         reportId={report.id}
         studentId={report.studentId}

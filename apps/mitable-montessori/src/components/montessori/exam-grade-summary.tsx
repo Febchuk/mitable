@@ -1,7 +1,8 @@
 import React from "react";
-import type { ExamGradeReportSummary } from "@/lib/reports/exam-grades-payload";
+import { formatDaysAttended, type ExamGradeReportSummary } from "@/lib/reports/exam-grades-payload";
 
 export function ExamGradeSummary({ summary }: { summary: ExamGradeReportSummary }) {
+  const daysAttended = formatDaysAttended(summary.attendance);
   return (
     <div className="space-y-4 text-sm">
       {summary.rows?.length ? (
@@ -55,6 +56,11 @@ export function ExamGradeSummary({ summary }: { summary: ExamGradeReportSummary 
           Overall average: {summary.averagePercentage}%
           {summary.overallGradeLabel ? ` · Overall grade: ${summary.overallGradeLabel}` : ""}
         </p>
+        {daysAttended ? (
+          <p className="mt-2 text-ink">
+            <span className="font-semibold">Days attended:</span> {daysAttended}
+          </p>
+        ) : null}
         <p className="mt-2 whitespace-pre-wrap text-ink-secondary">
           Comments: {summary.comment?.trim() || "—"}
         </p>

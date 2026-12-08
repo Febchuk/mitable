@@ -407,7 +407,7 @@ function ReportEntry({
       ? "Daily report"
       : e.reportType === "incident"
         ? "Incident report"
-        : "Major report");
+        : "End-of-term report");
   return (
     <Link
       href={`${reportsRailBasePath}/${e.id}`}

@@ -1,4 +1,5 @@
 import { elementaryGradeSnapshot } from "./elementary-grade-snapshot";
+import { canPublishEndOfTerm } from "./publication-access";
 import { termProgressSnapshot } from "./term-progress-snapshot";
 import { refreshBundledSenSections } from "./sen-bundle";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -20,6 +21,7 @@ interface TransitionContext {
   supabase: SupabaseClient;
   reportId: string;
   actorUserId: string;
+  expectedTeamPublication?: { classroomId: string; termId: string; updatedAt: string };
 }
 
 const ALLOWED_FROM: Record<ReportReviewActionType, ReportStatus[]> = {
@@ -43,7 +45,7 @@ const NEW_STATUS: Record<ReportReviewActionType, ReportStatus | null> = {
 export class WorkflowError extends Error {
   constructor(
     message: string,
-    public code: "not_found" | "invalid_transition" | "db_error"
+    public code: "not_found" | "invalid_transition" | "db_error" | "forbidden"
   ) {
     super(message);
   }
@@ -152,6 +154,40 @@ export async function sendReport(
     .eq("id", ctx.reportId)
     .maybeSingle();
   if (readError || !source) throw new WorkflowError("Report not found", "not_found");
+  const expected = ctx.expectedTeamPublication;
+  if (
+    expected &&
+    (source.classroom_id !== expected.classroomId ||
+      source.term_id !== expected.termId ||
+      source.updated_at !== expected.updatedAt ||
+      source.report_type !== "major" ||
+      source.status !== "approved")
+  ) {
+    throw new WorkflowError(
+      "Report changed since the team publication preview. Reload the preview.",
+      "invalid_transition"
+    );
+  }
+  if (
+    source.report_type === "major" &&
+    !(await canPublishEndOfTerm(
+      ctx.supabase,
+      ctx.actorUserId,
+      source.classroom_id,
+      source.student_id
+    ))
+  ) {
+    throw new WorkflowError(
+      "Only an active school admin can publish end-of-term results.",
+      "forbidden"
+    );
+  }
+  if (source.report_type === "major" && process.env.NODE_ENV === "development") {
+    throw new WorkflowError(
+      "End-of-term publishing is disabled in local preview. No results or emails were sent.",
+      "invalid_transition"
+    );
+  }
   let snapshot = { ...source };
   let alreadyPublished = false;
   if (source.status === "sent") {

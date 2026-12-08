@@ -76,7 +76,7 @@ function kindLabel(t: ReportListRow["reportType"]): string {
   if (t === "project") return "Project letter";
   if (t === "sen") return "SEN";
   if (t === "daily") return "Daily";
-  if (t === "major") return "Major";
+  if (t === "major") return "End-of-term";
   return "Incident";
 }
 
@@ -886,7 +886,7 @@ function KebabMenu({
 }) {
   const actions = railIcons(row.status, isAdmin);
   const showHistory = actions.includes("history");
-  const showSend = actions.includes("send");
+  const showSend = actions.includes("send") && (row.reportType !== "major" || isAdmin);
   const showApprove = actions.includes("approve");
   const showRequestChanges = actions.includes("request_changes");
   const showDelete = actions.includes("delete");

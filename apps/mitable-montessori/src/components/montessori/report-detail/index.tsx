@@ -794,7 +794,7 @@ export function ReportDetail({
       : report.reportType === "daily"
         ? "Daily"
         : report.reportType === "major"
-          ? "Major"
+          ? "End-of-term"
           : "Incident";
 
   const handleApprove = React.useCallback(async () => {
@@ -916,7 +916,9 @@ export function ReportDetail({
                 : undefined
             }
             onSendToParents={
-              (topbarStatus === "approved" && isAdmin) || (topbarStatus === "draft" && !isAdmin)
+              ((topbarStatus === "approved" && isAdmin) ||
+                (topbarStatus === "draft" && !isAdmin)) &&
+              (report.reportType !== "major" || isAdmin)
                 ? handleSendToParents
                 : undefined
             }
