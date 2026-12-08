@@ -17,7 +17,7 @@ Existing drafts made before this change keep their old title and have no Attenda
 
 ## Database
 
-Migration `supabase/migrations/20261208160000_school_term_session_and_school_days.sql` adds two nullable columns to `school_terms`. **Not applied anywhere yet**: no TLP development Supabase project was reachable from this session. Code reads terms with `select("*")` and only writes the new columns when set, so it runs before the migration; saving a session or school days fails until it is applied.
+Migration `supabase/migrations/20261208172704_school_term_session_and_school_days.sql` adds two nullable columns to `school_terms`. Applied on 8 December 2026 at 17:27 UTC to the `mitable-montessori-dev` Supabase project (the database TLP uses), together with PR 417's `20261208172655_end_of_term_publication_authorization.sql`. Both files were renamed to the versions Supabase recorded so `supabase db push` treats them as applied. Verified afterwards: the new columns exist, the guard functions and triggers exist, `publish_report` is executable by the service role only, and existing terms still read.
 
 ## Evidence (local only)
 
