@@ -52,6 +52,7 @@ it("enters the three components, calculates the total and saves without a subjec
     })
   );
   render(<GradesClient initialData={data} />);
+  fireEvent.click(screen.getByRole("button", { name: "Individual grades & comments" }));
   fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Math" } });
   fireEvent.change(screen.getByLabelText("CA /40"), { target: { value: "31.5" } });
   fireEvent.change(screen.getByLabelText("Class participation /20"), { target: { value: "18" } });
@@ -93,6 +94,7 @@ it("opens a legacy result as a total without assigning invented component values
       }}
     />
   );
+  fireEvent.click(screen.getByRole("button", { name: "Individual grades & comments" }));
   fireEvent.click(screen.getByRole("button", { name: "Edit grade" }));
   expect((screen.getByLabelText("Scoring") as HTMLSelectElement).value).toBe("total");
   expect((screen.getByLabelText("Total /100") as HTMLInputElement).value).toBe("86.5");
@@ -105,6 +107,7 @@ it("saves a term comment without allowing a manual overall letter", async () => 
   );
   render(<GradesClient initialData={data} />);
   expect(screen.queryByRole("combobox", { name: "Overall grade" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Individual grades & comments" }));
   expect(screen.getByText(/An admin can set the A–D/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Comments"), { target: { value: "A productive term." } });
   fireEvent.click(screen.getByRole("button", { name: "Save comment" }));
@@ -161,11 +164,13 @@ it("uses the curriculum subject dropdown and calculates the overall grade from s
     />
   );
   expect(screen.getByRole("combobox", { name: "Subject" }).tagName).toBe("SELECT");
+  fireEvent.click(screen.getByRole("button", { name: "Individual grades & comments" }));
   expect(screen.getByLabelText("Overall average").textContent).toBe("67.5%");
   expect(screen.getByLabelText("Overall grade").textContent).toBe("B");
 });
 it("does not allow grade entry when the classroom has no curriculum subjects", () => {
   render(<GradesClient initialData={{ ...data, subjects: [] }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Individual grades & comments" }));
   expect((screen.getByRole("combobox", { name: /Subject/ }) as HTMLSelectElement).disabled).toBe(
     true
   );

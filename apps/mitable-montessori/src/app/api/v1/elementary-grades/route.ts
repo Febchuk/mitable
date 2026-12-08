@@ -8,6 +8,8 @@ import { auditLog } from "@/lib/audit/log";
 const UpsertGradeSchema = z
   .object({
     id: z.string().uuid().optional(),
+    expectedUpdatedAt: z.string().min(1).max(80).optional(),
+    createOnly: z.boolean().optional(),
     classroomId: z.string().uuid(),
     studentId: z.string().uuid(),
     termId: z.string().uuid(),
@@ -138,10 +140,9 @@ export async function POST(req: Request) {
     ca_score: input.caScore ?? null,
     class_participation_score: input.classParticipationScore ?? null,
     afl_score: input.aflScore ?? null,
-    comments: null,
     recorded_by_user_id: auth.user.userId,
   };
-  const mutation = input.id
+  let mutation = input.id
     ? admin
         .from("elementary_exam_grades")
         .update(values)
@@ -150,14 +151,30 @@ export async function POST(req: Request) {
         .eq("classroom_id", input.classroomId)
         .eq("student_id", input.studentId)
         .eq("term_id", input.termId)
-    : admin
-        .from("elementary_exam_grades")
-        .upsert(values, { onConflict: "term_id,student_id,subject,assessment_name" });
+    : input.createOnly
+      ? admin.from("elementary_exam_grades").insert(values)
+      : admin
+          .from("elementary_exam_grades")
+          .upsert(values, { onConflict: "term_id,student_id,subject,assessment_name" });
+  if (input.id && input.expectedUpdatedAt)
+    mutation = mutation.eq("updated_at", input.expectedUpdatedAt);
   const { data, error } = await mutation
     .select(
       "id, classroom_id, student_id, term_id, subject, assessment_name, percentage, grade_label, ca_score, class_participation_score, afl_score, comments, updated_at"
     )
     .single();
+  if (
+    (input.expectedUpdatedAt && (error?.code === "PGRST116" || (!error && !data))) ||
+    (input.createOnly && error?.code === "23505")
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "This grade changed since you opened it. Reload the page before saving this student.",
+      },
+      { status: 409 }
+    );
+  }
   if (error || !data)
     return NextResponse.json(
       { error: "Could not save the grade", details: error?.message },

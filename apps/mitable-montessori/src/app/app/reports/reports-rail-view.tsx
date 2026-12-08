@@ -886,7 +886,7 @@ function KebabMenu({
 }) {
   const actions = railIcons(row.status, isAdmin);
   const showHistory = actions.includes("history");
-  const showSend = actions.includes("send");
+  const showSend = actions.includes("send") && (row.reportType !== "major" || isAdmin);
   const showApprove = actions.includes("approve");
   const showRequestChanges = actions.includes("request_changes");
   const showDelete = actions.includes("delete");

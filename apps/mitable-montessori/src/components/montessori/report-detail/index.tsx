@@ -916,7 +916,9 @@ export function ReportDetail({
                 : undefined
             }
             onSendToParents={
-              (topbarStatus === "approved" && isAdmin) || (topbarStatus === "draft" && !isAdmin)
+              ((topbarStatus === "approved" && isAdmin) ||
+                (topbarStatus === "draft" && !isAdmin)) &&
+              (report.reportType !== "major" || isAdmin)
                 ? handleSendToParents
                 : undefined
             }
