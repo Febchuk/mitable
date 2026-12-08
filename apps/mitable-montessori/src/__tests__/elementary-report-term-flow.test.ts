@@ -904,18 +904,20 @@ it.each([
   const report = await createReport(FUTURE);
   expect(report.template_id).toBe("school-layout");
   expect((report.sections as StoredSections).map((section) => section.heading)).toEqual([
+    "Attendance",
     "School note",
     "Skills report",
     "Teacher's comment",
   ]);
   expect(
-    termSkillsForDisplay((report.sections as StoredSections)[1].paragraphs[0].html)[0].rows[0].value
+    termSkillsForDisplay((report.sections as StoredSections)[2].paragraphs[0].html)[0].rows[0].value
   ).toBeNull();
   const response = await regenerate(req({}), {
     params: Promise.resolve({ id: String(report.id) }),
   });
   expect(response.status).toBe(200);
   expect((report.sections as StoredSections).map((section) => section.heading)).toEqual([
+    "Attendance",
     "School note",
     "Skills report",
     "Teacher's comment",
@@ -926,6 +928,7 @@ it.each([
     {}
   );
   expect((report.sections as StoredSections).map((section) => section.heading)).toEqual([
+    "Attendance",
     "School note",
     "Skills report",
     "Teacher's comment",
@@ -950,12 +953,12 @@ it("preserves a configured field order and omitted blocks across reopening, draf
     },
   ];
   const report = await createReport(FUTURE);
-  const headings = ["Director's comment", "Results", "School message"];
+  const headings = ["Attendance", "Director's comment", "Results", "School message"];
   expect((report.sections as StoredSections).map((section) => section.heading)).toEqual(headings);
   expect(
-    decodeExamGrades((report.sections as StoredSections)[1].paragraphs[0].html)?.overallGradeLabel
+    decodeExamGrades((report.sections as StoredSections)[2].paragraphs[0].html)?.overallGradeLabel
   ).toBe("A");
-  (report.sections as StoredSections)[2].paragraphs[0].html = "Teacher's saved message.";
+  (report.sections as StoredSections)[3].paragraphs[0].html = "Teacher's saved message.";
   expect((await getReport(String(report.id)))?.sections?.map((section) => section.heading)).toEqual(
     headings
   );
@@ -964,7 +967,7 @@ it("preserves a configured field order and omitted blocks across reopening, draf
   });
   expect(response.status).toBe(200);
   expect((report.sections as StoredSections).map((section) => section.heading)).toEqual(headings);
-  expect((report.sections as StoredSections)[2].paragraphs[0].html).toBe(
+  expect((report.sections as StoredSections)[3].paragraphs[0].html).toBe(
     "Teacher's saved message."
   );
   await sendReport(
@@ -984,4 +987,40 @@ it("keeps the numeric mean but leaves the letter unset when the school has no sc
   fixture.tables.elementary_grading_scales = [];
   const report = await createReport(FUTURE);
   expect(summary(report)).toMatchObject({ averagePercentage: 90, overallGradeLabel: null });
+});
+it("titles end-of-term reports with the session and term and adds up attendance to the school days", async () => {
+  Object.assign(fixture.tables.school_terms[1], { session: "2026/2027", school_days: 62 });
+  fixture.tables.attendance_records = [
+    ...Array.from({ length: 39 }, (_, i) => ({
+      student_id: CHILD,
+      classroom_id: ROOM,
+      attendance_date: `2026-10-${String((i % 28) + 1).padStart(2, "0")}`,
+      status: "present",
+      half_day: false,
+    })),
+    { student_id: CHILD, classroom_id: ROOM, attendance_date: "2026-11-02", status: "absent" },
+  ];
+  const report = await createReport(CURRENT);
+  expect(report.title).toBe("End of Term Report · Session 2026/2027 · Term I");
+  const sections = report.sections as StoredSections;
+  expect(sections[0].heading).toBe("Attendance");
+  const text = sections[0].paragraphs[0].html;
+  expect(text).toContain("Present: 39 days");
+  expect(text).toContain("Absent: 23 days");
+  expect(text).toContain("School days this term: 62");
+  expect((report.section_meta as Record<string, unknown>).Attendance).toEqual({
+    type: "manual_text",
+  });
+});
+it("leaves the session out of the title and counts marked days until an admin sets them", async () => {
+  fixture.tables.attendance_records = [
+    { student_id: CHILD, classroom_id: ROOM, attendance_date: "2027-01-12", status: "present" },
+    { student_id: CHILD, classroom_id: ROOM, attendance_date: "2027-01-13", status: "absent" },
+  ];
+  const report = await createReport(FUTURE);
+  expect(report.title).toBe("End of Term Report · Term II");
+  const text = (report.sections as StoredSections)[0].paragraphs[0].html;
+  expect(text).toContain("Present: 1 day");
+  expect(text).toContain("Absent: 1 day");
+  expect(text).not.toContain("School days");
 });

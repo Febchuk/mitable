@@ -142,6 +142,58 @@ export async function approveReport(ctx: TransitionContext) {
   await applyTransition(ctx, "approved", null);
 }
 
+/**
+ * The head of learning publishing a class from the end-of-term review desk is the approval:
+ * any unpublished end-of-term report is approved as she publishes it, whatever review stage
+ * it had reached. Only called after the admin publication checks.
+ */
+export async function approveForTermPublication(
+  ctx: TransitionContext & { expectedUpdatedAt: string }
+): Promise<string> {
+  const { data: report, error } = await ctx.supabase
+    .from("reports")
+    .select("id, status, report_type, updated_at")
+    .eq("id", ctx.reportId)
+    .maybeSingle();
+  if (error || !report) throw new WorkflowError("Report not found", "not_found");
+  if (report.report_type !== "major")
+    throw new WorkflowError("Only end-of-term reports publish by class", "invalid_transition");
+  if (report.updated_at !== ctx.expectedUpdatedAt)
+    throw new WorkflowError(
+      "Report changed since the publication preview. Reload the preview.",
+      "invalid_transition"
+    );
+  if (report.status === "approved") return report.updated_at as string;
+  if (report.status === "sent") throw new WorkflowError("Already published", "invalid_transition");
+  const now = new Date().toISOString();
+  const { data: saved, error: updateError } = await ctx.supabase
+    .from("reports")
+    .update({
+      status: "approved",
+      approved_by_user_id: ctx.actorUserId,
+      approved_at: now,
+      updated_at: now,
+    })
+    .eq("id", ctx.reportId)
+    .eq("status", report.status)
+    .eq("updated_at", ctx.expectedUpdatedAt)
+    .select("updated_at")
+    .maybeSingle();
+  if (updateError) throw new WorkflowError(updateError.message, "db_error");
+  if (!saved)
+    throw new WorkflowError(
+      "Report changed since the publication preview. Reload the preview.",
+      "invalid_transition"
+    );
+  await ctx.supabase.from("report_review_actions").insert({
+    report_id: ctx.reportId,
+    action_by_user_id: ctx.actorUserId,
+    action_type: "approved",
+    notes: "Approved by the head of learning when publishing the class.",
+  });
+  return saved.updated_at as string;
+}
+
 export async function sendReport(
   ctx: TransitionContext,
   guardianRefs: string[],

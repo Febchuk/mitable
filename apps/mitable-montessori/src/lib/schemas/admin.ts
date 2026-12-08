@@ -398,6 +398,8 @@ export const CreateSchoolTermSchema = z
     start_date: dateString,
     end_date: dateString,
     sort_order: z.number().int().min(0).max(10000).optional(),
+    session: z.string().trim().max(40).nullable().optional(),
+    school_days: z.number().int().min(1).max(366).nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.end_date < data.start_date) {
@@ -416,13 +418,17 @@ export const UpdateSchoolTermSchema = z
     start_date: dateString.optional(),
     end_date: dateString.optional(),
     sort_order: z.number().int().min(0).max(10000).optional(),
+    session: z.string().trim().max(40).nullable().optional(),
+    school_days: z.number().int().min(1).max(366).nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (
       data.name === undefined &&
       data.start_date === undefined &&
       data.end_date === undefined &&
-      data.sort_order === undefined
+      data.sort_order === undefined &&
+      data.session === undefined &&
+      data.school_days === undefined
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

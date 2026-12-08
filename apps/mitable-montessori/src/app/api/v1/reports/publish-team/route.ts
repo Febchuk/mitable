@@ -2,10 +2,17 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireUser } from "@/lib/api/auth";
 import { createAdminClient } from "@/utils/supabase/admin";
-import { sendReport, WorkflowError } from "@/lib/reports/workflow";
+import { approveForTermPublication, sendReport, WorkflowError } from "@/lib/reports/workflow";
+import { UNSENT_STATUSES } from "@/lib/reports/term-review-shared";
 import { drainPendingReports, StubEmailSender } from "@/lib/admin/email-worker";
 import { ResendEmailSender } from "@/lib/email/resend";
 import { auditLog } from "@/lib/audit/log";
+
+type StudentName = {
+  first_name: string | null;
+  last_name: string | null;
+  preferred_name: string | null;
+};
 
 const scopeSchema = z.object({ classroomId: z.string().uuid(), termId: z.string().uuid() });
 const publishSchema = scopeSchema.extend({
@@ -49,14 +56,23 @@ async function loadScope(
     return null;
   const result = await db
     .from("reports")
-    .select("id, updated_at, student_id, students!inner(school_id)")
+    .select(
+      "id, updated_at, status, student_id, students!inner(school_id, first_name, last_name, preferred_name)"
+    )
     .eq("classroom_id", classroomId)
     .eq("term_id", termId)
     .eq("report_type", "major")
-    .eq("status", "approved")
+    .in("status", [...UNSENT_STATUSES])
     .eq("students.school_id", user.schoolId);
-  if (result.error) throw new Error("Could not load approved reports");
-  return { db, classroom: classroom.data, term: term.data, reports: result.data ?? [] };
+  if (result.error) throw new Error("Could not load unpublished reports");
+  // One report per child: the most recently edited one, as on the review desk.
+  const latest = new Map<string, NonNullable<typeof result.data>[number]>();
+  for (const row of result.data ?? []) {
+    const seen = latest.get(row.student_id as string);
+    if (!seen || String(row.updated_at) > String(seen.updated_at))
+      latest.set(row.student_id as string, row);
+  }
+  return { db, classroom: classroom.data, term: term.data, reports: [...latest.values()] };
 }
 
 export async function GET(req: Request) {
@@ -73,10 +89,20 @@ export async function GET(req: Request) {
     return NextResponse.json({
       classroom: scope.classroom.name,
       term: scope.term.name,
-      reports: scope.reports.map((row) => ({ id: row.id, updatedAt: row.updated_at })),
+      reports: scope.reports.map((row) => {
+        const raw = (row as unknown as { students: StudentName | StudentName[] | null }).students;
+        const student = Array.isArray(raw) ? raw[0] : raw;
+        return {
+          id: row.id,
+          updatedAt: row.updated_at,
+          status: row.status,
+          studentName:
+            `${student?.preferred_name || student?.first_name || "Student"} ${student?.last_name ?? ""}`.trim(),
+        };
+      }),
     });
   } catch {
-    return NextResponse.json({ error: "Could not load approved reports" }, { status: 500 });
+    return NextResponse.json({ error: "Could not load unpublished reports" }, { status: 500 });
   }
 }
 
@@ -125,7 +151,15 @@ export async function POST(req: Request) {
           .select("guardian_id")
           .eq("student_id", row.student_id)
           .eq("receives_reports", true);
-        if (guardians.error || !guardians.data?.length) throw new Error("No eligible guardians");
+        if (guardians.error || !guardians.data?.length)
+          throw new Error("No parent is set to receive reports for this child.");
+        // Publishing from the review desk is the head of learning's approval.
+        const approvedAt = await approveForTermPublication({
+          supabase: scope.db,
+          reportId: row.id,
+          actorUserId: auth.user.userId,
+          expectedUpdatedAt: selected.get(row.id)!,
+        });
         const publication = await sendReport(
           {
             supabase: scope.db,
@@ -134,7 +168,7 @@ export async function POST(req: Request) {
             expectedTeamPublication: {
               classroomId: input.classroomId,
               termId: input.termId,
-              updatedAt: selected.get(row.id)!,
+              updatedAt: approvedAt,
             },
           },
           guardians.data.map((guardian) => guardian.guardian_id),

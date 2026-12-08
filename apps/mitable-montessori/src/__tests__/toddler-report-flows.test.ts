@@ -57,7 +57,7 @@ it.each(["Reports", "Progress"])("sends both saved sources from the %s page", as
     const created = await create(createRequest());
     expect(created.status).toBe(200);
     const { reportId } = await created.json();
-    expect(JSON.stringify(fixture.tables.reports[0].sections)).toContain("Daily overview");
+    expect(JSON.stringify(fixture.tables.reports[0].sections)).not.toContain("Daily overview");
     expect(JSON.stringify(fixture.tables.reports[0].sections)).toContain("Stringing");
     expect((await send(request({ reportId, guardianRefs: [GUARDIAN] }))).status).toBe(200);
   } else {
@@ -72,8 +72,8 @@ it.each(["Reports", "Progress"])("sends both saved sources from the %s page", as
       report.section_meta as Parameters<typeof buildReportPdfBlocks>[1]
     )
   );
+  expect(blocks).not.toContain("Daily overview");
   for (const text of [
-    "Daily overview",
     "Daily log",
     "Cheerful",
     "Slept briefly",

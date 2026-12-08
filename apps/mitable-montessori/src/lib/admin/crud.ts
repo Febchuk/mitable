@@ -1349,7 +1349,14 @@ export async function renameTopic(
 // === School terms ===
 export async function createSchoolTerm(
   ctx: AdminContext,
-  input: { name: string; start_date: string; end_date: string; sort_order?: number }
+  input: {
+    name: string;
+    start_date: string;
+    end_date: string;
+    sort_order?: number;
+    session?: string | null;
+    school_days?: number | null;
+  }
 ) {
   return insertReturningId(ctx, "school_terms", {
     school_id: ctx.schoolId,
@@ -1357,19 +1364,32 @@ export async function createSchoolTerm(
     start_date: input.start_date,
     end_date: input.end_date,
     sort_order: input.sort_order ?? 0,
+    // Only send the newer columns when set, so term edits keep working before
+    // the session/school-days migration is applied.
+    ...(input.session?.trim() ? { session: input.session.trim() } : {}),
+    ...(input.school_days ? { school_days: input.school_days } : {}),
   });
 }
 
 export async function updateSchoolTerm(
   ctx: AdminContext,
   termId: string,
-  fields: { name?: string; start_date?: string; end_date?: string; sort_order?: number }
+  fields: {
+    name?: string;
+    start_date?: string;
+    end_date?: string;
+    sort_order?: number;
+    session?: string | null;
+    school_days?: number | null;
+  }
 ): Promise<void> {
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (fields.name !== undefined) patch.name = fields.name.trim();
   if (fields.start_date !== undefined) patch.start_date = fields.start_date;
   if (fields.end_date !== undefined) patch.end_date = fields.end_date;
   if (fields.sort_order !== undefined) patch.sort_order = fields.sort_order;
+  if (fields.session !== undefined) patch.session = fields.session?.trim() || null;
+  if (fields.school_days !== undefined) patch.school_days = fields.school_days ?? null;
   const { error } = await ctx.supabase
     .from("school_terms")
     .update(patch)

@@ -2352,3 +2352,9 @@ main:has(.rd-root) {
     filter: none !important;
   }
 }
+
+/* End-of-term review desk: reports stack one after another instead of filling the screen. */
+.term-review-pane .rd-report-scroll {
+  overflow: visible;
+  padding-bottom: 24px;
+}

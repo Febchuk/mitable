@@ -13,6 +13,7 @@ import {
   LayoutTemplate,
   ListChecks,
   Users,
+  ClipboardCheck,
 } from "lucide-react";
 import { CalendarBlank, HouseSimple, PencilSimple, SquaresFour } from "@phosphor-icons/react";
 import { OnlineToggle } from "./online-toggle";
@@ -119,6 +120,11 @@ const ADMIN_NAV_CORE: NavItem[] = [
   { href: "/admin/routines", label: "Routines", renderIcon: () => <ListChecks {...lucide} /> },
   { href: "/admin/terms", label: "Terms", renderIcon: () => <CalendarRange {...lucide} /> },
   { href: "/admin/grades", label: "Grades", renderIcon: () => <GraduationCap {...lucide} /> },
+  {
+    href: "/admin/reports/term-review",
+    label: "End-of-term review",
+    renderIcon: () => <ClipboardCheck {...lucide} />,
+  },
   ...(adminReportTemplatesEnabled()
     ? [
         {

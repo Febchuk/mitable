@@ -3,7 +3,6 @@ import { dbToddlerDailyLogToDto, toddlerDailyLogReportText } from "@/lib/toddler
 import { buildDefaultReportSections, type DefaultTemplateBuildResult } from "./default-template";
 import { decodeProgressTopic } from "./progress-topic-payload";
 import { plainTextToReportParagraphHtml } from "./template-field-payload";
-import { toddlerDayOverview } from "./toddler-day-overview";
 
 /** The school day is Africa/Lagos (UTC+1), regardless of the sender's device. */
 export const TODDLER_DAY_UTC_OFFSET_MINUTES = -60;
@@ -58,7 +57,6 @@ export async function buildToddlerDailyReportSections(
     throw new ToddlerReportNotReadyError(
       "Save a Daily Log or mark progress before preparing this report"
     );
-  const overview = toddlerDayOverview(log, rows);
   const attendance = attendanceResult.data;
   const attendanceLabel = attendance?.status
     ? `${attendance.status}${attendance.arrival_time ? ` · arrived ${String(attendance.arrival_time).slice(0, 5)}` : ""}`
@@ -69,15 +67,12 @@ export async function buildToddlerDailyReportSections(
     heading,
     paragraphs: [{ id: `p-${id}`, html }],
   });
+  // TLP asked (Dec 2026) for the "Daily overview" summary to be removed from
+  // Toddler's House daily reports. Reports already sent keep their saved sections.
   return {
     ...progress,
     toddlerDailyLogId: log?.id ?? null,
     sections: [
-      section(
-        `toddler-overview-${args.reportDate}`,
-        "Daily overview",
-        plainTextToReportParagraphHtml(overview)
-      ),
       ...(log
         ? [
             section(
@@ -91,12 +86,10 @@ export async function buildToddlerDailyReportSections(
     ],
     sectionMeta: {
       ...progress.sectionMeta,
-      "Daily overview": { type: "hardcoded" },
       ...(log ? { "Daily log": { type: "hardcoded" as const } } : {}),
     },
     sectionGuidance: {
       ...progress.sectionGuidance,
-      "Daily overview": overview,
       ...(log ? { "Daily log": logText } : {}),
     },
   };

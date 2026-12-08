@@ -13,6 +13,8 @@ type TermRow = {
   name: string;
   startDate: string;
   endDate: string;
+  session: string | null;
+  schoolDays: number | null;
 };
 
 function formatRange(start: string, end: string): string {
@@ -33,6 +35,8 @@ export default function AdminTermsPage() {
   const [name, setName] = React.useState("");
   const [startDate, setStartDate] = React.useState("");
   const [endDate, setEndDate] = React.useState("");
+  const [session, setSession] = React.useState("");
+  const [schoolDays, setSchoolDays] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [pendingDelete, setPendingDelete] = React.useState<TermRow | null>(null);
 
@@ -58,6 +62,9 @@ export default function AdminTermsPage() {
     setName("");
     setStartDate("");
     setEndDate("");
+    // New terms usually belong to the same session as the latest one.
+    setSession(terms[0]?.session ?? "");
+    setSchoolDays("");
     setDialogOpen(true);
   };
 
@@ -66,11 +73,19 @@ export default function AdminTermsPage() {
     setName(term.name);
     setStartDate(term.startDate);
     setEndDate(term.endDate);
+    setSession(term.session ?? "");
+    setSchoolDays(term.schoolDays ? String(term.schoolDays) : "");
     setDialogOpen(true);
   };
 
+  const parsedSchoolDays = schoolDays.trim() ? Number(schoolDays) : null;
+  const schoolDaysInvalid =
+    parsedSchoolDays !== null &&
+    (!Number.isInteger(parsedSchoolDays) || parsedSchoolDays < 1 || parsedSchoolDays > 366);
+
   const save = async () => {
-    if (!name.trim() || !startDate || !endDate) return;
+    if (!name.trim() || !startDate || !endDate || schoolDaysInvalid) return;
+    const extra = { session: session.trim() || null, school_days: parsedSchoolDays };
     setBusy(true);
     try {
       const res = await fetch("/api/admin/school-terms", {
@@ -78,8 +93,14 @@ export default function AdminTermsPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
           editing
-            ? { term_id: editing.id, name: name.trim(), start_date: startDate, end_date: endDate }
-            : { name: name.trim(), start_date: startDate, end_date: endDate }
+            ? {
+                term_id: editing.id,
+                name: name.trim(),
+                start_date: startDate,
+                end_date: endDate,
+                ...extra,
+              }
+            : { name: name.trim(), start_date: startDate, end_date: endDate, ...extra }
         ),
       });
       const data = (await res.json()) as { error?: string };
@@ -119,7 +140,7 @@ export default function AdminTermsPage() {
     <div>
       <PageHeader
         title="Terms"
-        subtitle="Set start and end dates for each school term. End-of-term reports pull progress from the current term's start date."
+        subtitle="Set each term's dates, session and number of school days. End-of-term reports show the session and term in their heading, and present + absent days add up to the school days you set here."
         actions={
           <Button type="button" onClick={openCreate}>
             <Plus size={14} strokeWidth={2} />
@@ -153,7 +174,13 @@ export default function AdminTermsPage() {
                 <tr style={{ borderBottom: "1px solid var(--color-border)" }}>
                   <th style={{ textAlign: "left", padding: "10px 14px", fontWeight: 600 }}>Name</th>
                   <th style={{ textAlign: "left", padding: "10px 14px", fontWeight: 600 }}>
+                    Session
+                  </th>
+                  <th style={{ textAlign: "left", padding: "10px 14px", fontWeight: 600 }}>
                     Dates
+                  </th>
+                  <th style={{ textAlign: "left", padding: "10px 14px", fontWeight: 600 }}>
+                    School days
                   </th>
                   <th style={{ width: 88, padding: "10px 14px" }} />
                 </tr>
@@ -163,7 +190,17 @@ export default function AdminTermsPage() {
                   <tr key={term.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
                     <td style={{ padding: "12px 14px", fontWeight: 500 }}>{term.name}</td>
                     <td style={{ padding: "12px 14px", color: "var(--color-ink-secondary)" }}>
+                      {term.session ?? (
+                        <span style={{ color: "var(--color-ink-muted)" }}>Not set</span>
+                      )}
+                    </td>
+                    <td style={{ padding: "12px 14px", color: "var(--color-ink-secondary)" }}>
                       {formatRange(term.startDate, term.endDate)}
+                    </td>
+                    <td style={{ padding: "12px 14px", color: "var(--color-ink-secondary)" }}>
+                      {term.schoolDays ?? (
+                        <span style={{ color: "var(--color-ink-muted)" }}>Not set</span>
+                      )}
                     </td>
                     <td style={{ padding: "8px 14px" }}>
                       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
@@ -206,7 +243,16 @@ export default function AdminTermsPage() {
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Fall 2026"
+                placeholder="e.g. Term I"
+              />
+            </label>
+            <label style={labelStyle}>
+              Session
+              <Input
+                value={session}
+                onChange={(e) => setSession(e.target.value)}
+                placeholder="e.g. 2026/2027"
+                maxLength={40}
               />
             </label>
             <label style={labelStyle}>
@@ -217,9 +263,27 @@ export default function AdminTermsPage() {
               End date
               <Input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
             </label>
+            <label style={labelStyle}>
+              School days in this term
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={366}
+                value={schoolDays}
+                onChange={(e) => setSchoolDays(e.target.value)}
+                placeholder="e.g. 62"
+                aria-invalid={schoolDaysInvalid || undefined}
+              />
+              <span style={{ fontWeight: 400, color: "var(--color-ink-muted)" }}>
+                {schoolDaysInvalid
+                  ? "Enter a whole number between 1 and 366."
+                  : "Days the school was open. Each child's absent days = school days − days marked present."}
+              </span>
+            </label>
             <Button
               type="button"
-              disabled={busy || !name.trim() || !startDate || !endDate}
+              disabled={busy || !name.trim() || !startDate || !endDate || schoolDaysInvalid}
               onClick={() => void save()}
             >
               {busy ? "Saving…" : editing ? "Save changes" : "Add term"}
