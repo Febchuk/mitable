@@ -307,15 +307,53 @@ describe("Director's comment", () => {
     expect(directorPayload()).toContain("<br><br>Line four.");
   });
 
-  it("keeps the field read-only for teachers", async () => {
+  it("lets the teacher who edits the report author the comment and keeps it through reopen", async () => {
+    mocks.role = "teacher";
+    const first = await openReport({ canEditDirectorComment: true });
+    const box = screen.getByRole("textbox", {
+      name: DIRECTOR_COMMENT_HEADING,
+    }) as HTMLTextAreaElement;
+    const pasted = ["Line one of the teacher's write-up.", "Line two."].join("\n");
+    fireEvent.change(box, { target: { value: pasted } });
+    await act(async () => {});
+    await waitFor(() => expect(directorPayload()).toContain("Line one of the teacher's write-up."), {
+      timeout: 5000,
+    });
+    expect(directorPayload()).toContain("<br>Line two.");
+    expect(stored().body).toContain("Line one of the teacher's write-up.");
+    first.view.unmount();
+    cleanup();
+
+    await openReport({ canEditDirectorComment: true });
+    const reopened = screen.getByRole("textbox", {
+      name: DIRECTOR_COMMENT_HEADING,
+    }) as HTMLTextAreaElement;
+    expect(reopened.value).toContain("Line one of the teacher's write-up.");
+    expect(reopened.value).toContain("Line two.");
+  });
+
+  it("keeps the field read-only for a teacher who cannot author it", async () => {
     await openReport();
     expect(screen.queryByRole("textbox", { name: DIRECTOR_COMMENT_HEADING })).toBeNull();
     expect(screen.getByText(/director adds this comment during review/i)).toBeTruthy();
   });
 
-  it("rejects a teacher overwriting the director's comment", async () => {
-    mocks.role = "admin";
-    await openReport({ variant: "admin" });
+  it("does not let a teacher remove the director's comment field", async () => {
+    const { report } = await openReport();
+    const sections = structuredClone(report.sections!) as any[];
+    sections.splice(
+      sections.findIndex((s: any) => s.heading === DIRECTOR_COMMENT_HEADING),
+      1
+    );
+    const patched = await patchReport(
+      new Request("http://localhost", { method: "PATCH", body: JSON.stringify({ sections }) }),
+      { params: Promise.resolve({ id: reportId }) }
+    );
+    expect(patched.status).toBe(403);
+  });
+
+  it("keeps the director's comment admin-only on reports that are not end-of-term", async () => {
+    stored().report_type = "daily";
     const res = await getReportRoute(new Request("http://localhost"), {
       params: Promise.resolve({ id: reportId }),
     });
@@ -323,12 +361,45 @@ describe("Director's comment", () => {
     const sections = structuredClone(report.sections!) as any[];
     sections.find((s: any) => s.heading === DIRECTOR_COMMENT_HEADING)!.paragraphs[0].html =
       "Written by a teacher.";
-    mocks.role = "teacher";
     const patched = await patchReport(
       new Request("http://localhost", { method: "PATCH", body: JSON.stringify({ sections }) }),
       { params: Promise.resolve({ id: reportId }) }
     );
     expect(patched.status).toBe(403);
+    expect(directorPayload()).not.toContain("Written by a teacher.");
+  });
+
+  it("wires the teacher workspace to allow authoring only on end-of-term reports", async () => {
+    // The page module is compiled with the classic JSX runtime under Vitest.
+    (globalThis as unknown as { React: typeof React }).React = React;
+    const { default: TeacherReportPage } = await import("@/app/app/reports/[id]/page");
+    const endOfTerm = await TeacherReportPage({ params: Promise.resolve({ id: reportId }) });
+    expect((endOfTerm as { props: { canEditDirectorComment?: boolean } }).props.canEditDirectorComment).toBe(
+      true
+    );
+
+    stored().report_type = "incident";
+    const incident = await TeacherReportPage({ params: Promise.resolve({ id: reportId }) });
+    expect(
+      (incident as { props: { canEditDirectorComment?: boolean } }).props.canEditDirectorComment
+    ).toBe(false);
+  });
+
+  it("keeps the director's comment locked once the report is published", async () => {
+    stored().status = "sent";
+    const res = await getReportRoute(new Request("http://localhost"), {
+      params: Promise.resolve({ id: reportId }),
+    });
+    const { report } = (await res.json()) as { report: ReportDetailRow };
+    const sections = structuredClone(report.sections!) as any[];
+    sections.find((s: any) => s.heading === DIRECTOR_COMMENT_HEADING)!.paragraphs[0].html =
+      "Added after publishing.";
+    const patched = await patchReport(
+      new Request("http://localhost", { method: "PATCH", body: JSON.stringify({ sections }) }),
+      { params: Promise.resolve({ id: reportId }) }
+    );
+    expect(patched.status).toBe(409);
+    expect(directorPayload()).not.toContain("Added after publishing.");
   });
 });
 

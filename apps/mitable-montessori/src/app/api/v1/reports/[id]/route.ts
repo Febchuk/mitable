@@ -74,19 +74,40 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }>;
   const meta = (existing.section_meta ?? {}) as SectionMeta;
   const protectedSections = directorComments(savedSections, meta);
-  if (
-    auth.user.role !== "admin" &&
-    parsed.data.sections &&
-    JSON.stringify(directorComments(parsed.data.sections, meta)) !==
-      JSON.stringify(protectedSections)
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Only an admin can change the director's comment. Reload the report before saving other edits.",
-      },
-      { status: 403 }
-    );
+  // The director's comment is a manual field. On end-of-term ("major") reports
+  // the staff member who can already edit this report authors it themselves —
+  // there is no in-app director handoff. Every other report type keeps the
+  // admin-only field. Either way a non-admin can never remove or rename the
+  // field, and sent reports were rejected above.
+  const reportType = (existing as unknown as { report_type: string }).report_type;
+  if (auth.user.role !== "admin" && parsed.data.sections) {
+    const incomingSections = directorComments(parsed.data.sections, meta);
+    if (
+      incomingSections.length !== protectedSections.length ||
+      incomingSections.some(
+        (section, index) => section.heading !== protectedSections[index].heading
+      )
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "The director's comment cannot be removed or renamed. Reload the report before saving other edits.",
+        },
+        { status: 403 }
+      );
+    }
+    if (
+      reportType !== "major" &&
+      JSON.stringify(incomingSections) !== JSON.stringify(protectedSections)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Only an admin can change the director's comment. Reload the report before saving other edits.",
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };

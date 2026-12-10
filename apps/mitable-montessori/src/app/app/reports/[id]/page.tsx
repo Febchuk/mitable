@@ -8,12 +8,17 @@ export default async function TeacherReportPage({ params }: { params: Promise<{ 
   const [report, ctx] = await Promise.all([getReport(id), getCurrentUserContext()]);
   if (!report) notFound();
 
+  // The director's comment is a manual field: any staff member who can already
+  // edit an unsent end-of-term report writes it themselves.
+  const canEditDirectorComment =
+    ctx?.role === "admin" || report.reportType === "major";
+
   return (
     <ReportWorkspace
       report={report}
       backHref="/app/reports"
       schoolName={ctx?.schoolName ?? null}
-      canEditDirectorComment={ctx?.role === "admin"}
+      canEditDirectorComment={canEditDirectorComment}
     />
   );
 }

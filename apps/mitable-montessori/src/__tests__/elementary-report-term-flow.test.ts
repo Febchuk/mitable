@@ -792,23 +792,34 @@ it("lets an admin add the director's comment separately and keeps it through reo
   expect((await patch(String(report.id), { sections })).status).toBe(409);
 });
 
-it.each(["edit", "delete", "rename"])(
-  "rejects a teacher trying to %s the director's comment",
-  async (action) => {
-    const report = await createReport(FUTURE);
-    const sections = structuredClone(report.sections) as StoredSections;
-    const index = sections.findIndex((section) => section.heading === DIRECTOR_COMMENT_HEADING);
-    if (action === "edit") sections[index].paragraphs[0].html = "Not written by the director.";
-    if (action === "delete") sections.splice(index, 1);
-    if (action === "rename") sections[index].heading = "Another heading";
-    expect((await patch(String(report.id), { sections })).status).toBe(403);
-    expect(
-      (report.sections as StoredSections).find(
-        (section) => section.heading === DIRECTOR_COMMENT_HEADING
-      )?.paragraphs[0].html
-    ).toBe("");
-  }
-);
+it("lets a teacher author the end-of-term director's comment but not delete or rename it", async () => {
+  const report = await createReport(FUTURE);
+  const sections = structuredClone(report.sections) as StoredSections;
+  sections.find((section) => section.heading === DIRECTOR_COMMENT_HEADING)!.paragraphs[0].html =
+    "Written by the class teacher.";
+  expect((await patch(String(report.id), { sections })).status).toBe(200);
+  expect(
+    (report.sections as StoredSections).find(
+      (section) => section.heading === DIRECTOR_COMMENT_HEADING
+    )?.paragraphs[0].html
+  ).toBe("Written by the class teacher.");
+
+  const renamed = structuredClone(report.sections) as StoredSections;
+  renamed.find((section) => section.heading === DIRECTOR_COMMENT_HEADING)!.heading = "Another heading";
+  expect((await patch(String(report.id), { sections: renamed })).status).toBe(403);
+
+  const removed = structuredClone(report.sections) as StoredSections;
+  removed.splice(
+    removed.findIndex((section) => section.heading === DIRECTOR_COMMENT_HEADING),
+    1
+  );
+  expect((await patch(String(report.id), { sections: removed })).status).toBe(403);
+  expect(
+    (report.sections as StoredSections).find(
+      (section) => section.heading === DIRECTOR_COMMENT_HEADING
+    )?.paragraphs[0].html
+  ).toBe("Written by the class teacher.");
+});
 
 it("allows teacher ratings to change while keeping the director field and canonical body unchanged", async () => {
   const report = await createReport(FUTURE);

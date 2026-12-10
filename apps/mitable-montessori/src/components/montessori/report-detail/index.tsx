@@ -235,7 +235,8 @@ export function ReportDetail({
   isAdmin?: boolean;
   /**
    * Whether the viewer may author the director's comment. Defaults to the
-   * admin layout; pass it explicitly when the role and the layout differ.
+   * admin layout; pass it explicitly when the role and the layout differ —
+   * teachers author it themselves on end-of-term reports.
    */
   canEditDirectorComment?: boolean;
   /** When true (embedded in the rail view), suppresses the back-link and post-delete nav. */
