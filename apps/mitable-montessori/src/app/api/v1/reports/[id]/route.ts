@@ -46,7 +46,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const { data: existing } = await supabase
     .from("reports")
     .select(
-      "id, status, updated_at, classroom_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
+      "id, status, report_type, updated_at, classroom_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -62,6 +62,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (existing.status === "sent") {
     return NextResponse.json({ error: "Sent reports cannot be edited" }, { status: 409 });
   }
+  // School + classroom boundaries stay as they are: only an admin in the same
+  // school or a teacher still assigned to the report's classroom may write.
   if (auth.user.role !== "admin" && !(await requireTeacherForClassroom(existing.classroom_id))) {
     return NextResponse.json({ error: "Not assigned to this classroom" }, { status: 403 });
   }
@@ -72,19 +74,43 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }>;
   const meta = (existing.section_meta ?? {}) as SectionMeta;
   const protectedSections = directorComments(savedSections, meta);
-  if (
-    auth.user.role !== "admin" &&
-    parsed.data.sections &&
-    JSON.stringify(directorComments(parsed.data.sections, meta)) !==
-      JSON.stringify(protectedSections)
-  ) {
-    return NextResponse.json(
-      {
-        error:
-          "Only an admin can change the director's comment. Reload the report before saving other edits.",
-      },
-      { status: 403 }
-    );
+  // The director's comment is a manual field. On end-of-term ("major") reports
+  // the staff member who can already edit this report authors it themselves —
+  // there is no in-app director handoff. Every other report type keeps the
+  // admin-only field. Either way a non-admin can never remove or rename the
+  // field, and sent reports were rejected above.
+  const reportType = (existing as unknown as { report_type: string }).report_type;
+  if (auth.user.role !== "admin" && parsed.data.sections) {
+    const incomingSections = directorComments(parsed.data.sections, meta);
+    const sameHeadings =
+      incomingSections.length === protectedSections.length &&
+      incomingSections.every((section) =>
+        protectedSections.some((saved) => saved.heading === section.heading)
+      ) &&
+      protectedSections.every((saved) =>
+        incomingSections.some((section) => section.heading === saved.heading)
+      );
+    if (!sameHeadings) {
+      return NextResponse.json(
+        {
+          error:
+            "The director's comment cannot be removed or renamed. Reload the report before saving other edits.",
+        },
+        { status: 403 }
+      );
+    }
+    if (
+      reportType !== "major" &&
+      JSON.stringify(incomingSections) !== JSON.stringify(protectedSections)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Only an admin can change the director's comment. Reload the report before saving other edits.",
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -106,10 +132,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   // A teacher editing a report that's awaiting review pulls it back to draft so the
   // reviewer doesn't see a moving target. Logged as an `edited` review
-  // action with notes that explain the auto-revert.
+  // action with notes that explain the auto-revert. End-of-term reports are
+  // exempt: staff keep editing a saved draft or a legacy awaiting-review copy
+  // in place until it is published, without a return-to-draft round trip.
   const revertedFromReview =
     auth.user.role !== "admin" &&
-    (existing as unknown as { status: string }).status === "submitted_for_review";
+    (existing as unknown as { status: string }).status === "submitted_for_review" &&
+    (existing as unknown as { report_type: string }).report_type !== "major";
   if (revertedFromReview) {
     update.status = "draft";
   }

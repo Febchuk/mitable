@@ -540,6 +540,7 @@ export function ReportsRailView({
               viewMode={viewMode}
               onViewModeChange={setViewMode}
               variant={variant}
+              canEditDirectorComment={variant === "admin" || detail.reportType === "major"}
               onReportChanged={refreshSelectedDetail}
             />
           ) : detailLoading && selectedRow ? (
@@ -820,6 +821,7 @@ function MobileReportOverlay({
               viewMode={viewMode}
               onViewModeChange={onViewModeChange}
               variant={variant}
+              canEditDirectorComment={variant === "admin" || detail.reportType === "major"}
               onReportChanged={onReportChanged}
             />
           ) : detailLoading ? (
