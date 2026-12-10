@@ -277,6 +277,8 @@ export function ReportDetail({
   /** Editor state when the current /draft request started, used to tell apart
    *  teacher edits made while the agent was running from the agent's output. */
   const draftStartRef = React.useRef<LocalDetail | null>(null);
+  /** This report instance's root, so focus helpers stay inside it. */
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
   /** Set while a /draft request is in flight so the overlay can abort it. */
   const draftAbortRef = React.useRef<AbortController | null>(null);
   const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -418,7 +420,8 @@ export function ReportDetail({
   }, [report.id, router, backToReportsHref]);
 
   /**
-   * Inner save: actually fires the PATCH. Tracks in-flight so flush() can await.
+   * Inner save: actually fires the PATCH. Returns whether it persisted, so the
+   * caller can decide to retry the queued snapshot.
    *
    * Saves are serialized: a PATCH that lands while another is in flight would
    * race the optimistic `updated_at` guard server-side, so the second request
@@ -463,6 +466,12 @@ export function ReportDetail({
 
   const performSave = React.useCallback(
     (next: LocalDetail): Promise<void> => {
+      // A save already looping owns the queue: hand it the newest snapshot
+      // instead of racing a second PATCH against the same `updated_at`.
+      if (saveInFlightRef.current) {
+        pendingSaveRef.current = next;
+        return inFlightSaveRef.current ?? Promise.resolve();
+      }
       const promise = (async () => {
         setIsSaving(true);
         saveInFlightRef.current = true;
@@ -839,7 +848,7 @@ export function ReportDetail({
   const handleEdit = React.useCallback(() => {
     setViewMode("editor");
     requestAnimationFrame(() => {
-      const title = document.querySelector<HTMLInputElement>(".rd-report-title-input");
+      const title = rootRef.current?.querySelector<HTMLInputElement>(".rd-report-title-input");
       title?.focus();
       title?.select();
     });
@@ -992,7 +1001,7 @@ export function ReportDetail({
 
   return (
     <>
-      <div className="rd-root" data-no-topbar={hideTopBar ? "true" : "false"}>
+      <div className="rd-root" data-no-topbar={hideTopBar ? "true" : "false"} ref={rootRef}>
         {hideTopBar ? null : (
           <ReportTopBar
             child={{ name: report.studentName, tone: "clay" }}

@@ -82,12 +82,15 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const reportType = (existing as unknown as { report_type: string }).report_type;
   if (auth.user.role !== "admin" && parsed.data.sections) {
     const incomingSections = directorComments(parsed.data.sections, meta);
-    if (
-      incomingSections.length !== protectedSections.length ||
-      incomingSections.some(
-        (section, index) => section.heading !== protectedSections[index].heading
-      )
-    ) {
+    const sameHeadings =
+      incomingSections.length === protectedSections.length &&
+      incomingSections.every((section) =>
+        protectedSections.some((saved) => saved.heading === section.heading)
+      ) &&
+      protectedSections.every((saved) =>
+        incomingSections.some((section) => section.heading === saved.heading)
+      );
+    if (!sameHeadings) {
       return NextResponse.json(
         {
           error:

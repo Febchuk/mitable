@@ -932,7 +932,7 @@ function SectionBlock({
                 <textarea
                   className="rd-para-text rd-para-textarea"
                   aria-label="Director's comment"
-                  placeholder="Add the director's end-of-term comment"
+                  placeholder="Paste the director's comment for this report"
                   value={fieldPayloadToReadableText(p.html)}
                   maxLength={4000}
                   rows={5}
@@ -943,7 +943,7 @@ function SectionBlock({
               ) : (
                 <p className="rd-para-text whitespace-pre-wrap" aria-label="Director's comment">
                   {fieldPayloadToReadableText(p.html) ||
-                    "The director adds this comment during review."}
+                    "This comment is added before the report is published."}
                 </p>
               )
             ) : structuredFirst && fieldMeta.type === "term_skills" ? (

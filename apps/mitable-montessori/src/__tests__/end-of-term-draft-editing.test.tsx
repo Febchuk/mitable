@@ -8,8 +8,9 @@
  *   2. work done while the drafting assistant is still running must not be
  *      blanked when its (older) response lands;
  *   3. "Save draft" must actually persist after a failed autosave;
- *   4. the director's comment is editable in a draft by an admin, and staff
- *      with existing report access keep editing it until it is sent.
+ *   4. the class teacher authors the end-of-term director's comment and keeps
+ *      it until the report is sent; admins keep the field on other report
+ *      types, and the field itself can never be removed or renamed.
  */
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +27,11 @@ vi.mock("@/utils/supabase/admin", () => ({ createAdminClient: () => mocks.db }))
 vi.mock("@/lib/api/auth", () => ({
   requireUser: async () => ({
     ok: true,
-    user: { userId: mocks.role === "admin" ? "admin" : "teacher", schoolId: "school", role: mocks.role },
+    user: {
+      userId: mocks.role === "admin" ? "admin" : "teacher",
+      schoolId: "school",
+      role: mocks.role,
+    },
   }),
   requireTeacherForClassroom: async () => mocks.classroomAllowed,
 }));
@@ -79,9 +84,7 @@ const skillsPayload = () => {
   return section.paragraphs[0].html as string;
 };
 const directorPayload = () => {
-  const section = (stored().sections as any[]).find(
-    (s) => s.heading === DIRECTOR_COMMENT_HEADING
-  )!;
+  const section = (stored().sections as any[]).find((s) => s.heading === DIRECTOR_COMMENT_HEADING)!;
   return section.paragraphs[0].html as string;
 };
 
@@ -115,14 +118,21 @@ beforeEach(async () => {
     },
   ];
   fixture.tables.elementary_exam_grades = [];
-  fixture.tables.elementary_grading_scales = [{ school_id: "school", a_min: 80, b_min: 60, c_min: 40 }];
+  fixture.tables.elementary_grading_scales = [
+    { school_id: "school", a_min: 80, b_min: 60, c_min: 40 },
+  ];
   fixture.tables.elementary_term_grade_comments = [];
   mocks.db = fixture.db;
 
   const created = await create(
     new Request("http://localhost", {
       method: "POST",
-      body: JSON.stringify({ childId: CHILD, kind: "Major", templateId: "__builtin:major", termId: TERM }),
+      body: JSON.stringify({
+        childId: CHILD,
+        kind: "Major",
+        templateId: "__builtin:major",
+        termId: TERM,
+      }),
     })
   );
   reportId = (await created.json()).reportId;
@@ -181,8 +191,9 @@ describe("Skills report ratings", () => {
   it("preserves blank ratings and unrelated answers in the same save", async () => {
     const { report } = await openReport();
     const sections = structuredClone(report.sections!) as any[];
-    sections.find((s: any) => s.heading === "Skills report")!.paragraphs[0].html =
-      encodeTermSkills({ "1-0": "Frequently" });
+    sections.find((s: any) => s.heading === "Skills report")!.paragraphs[0].html = encodeTermSkills(
+      { "1-0": "Frequently" }
+    );
     sections.find((s: any) => s.heading === "Teacher's comment")!.paragraphs[0].html =
       "A steady, thoughtful term.";
 
@@ -198,9 +209,10 @@ describe("Skills report ratings", () => {
     const groups = termSkillsForDisplay(skillsPayload());
     expect(groups[1].rows[0].value).toBe("Frequently");
     expect(groups[0].rows[0].value).toBeNull();
-    expect((stored().sections as any[]).find((s) => s.heading === "Teacher's comment")!.paragraphs[0].html).toBe(
-      "A steady, thoughtful term."
-    );
+    expect(
+      (stored().sections as any[]).find((s) => s.heading === "Teacher's comment")!.paragraphs[0]
+        .html
+    ).toBe("A steady, thoughtful term.");
   });
 
   it("does not blank a rating when the drafting assistant replies with an older copy", async () => {
@@ -290,13 +302,63 @@ describe("Skills report ratings", () => {
     });
     expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Excellent");
   });
+
+  it("serializes a Save draft click behind an in-flight autosave", async () => {
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let patchCount = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes("/api/v1/reports/") && init?.method === "PATCH") {
+        patchCount += 1;
+        if (patchCount === 1) await gate;
+      }
+      return realFetch(input, init);
+    }) as unknown as typeof fetch;
+
+    await openReport();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Excellent",
+      })
+    );
+    await waitFor(() => expect(patchCount).toBe(1), { timeout: 5000 });
+
+    // A second edit plus Save draft land while the first PATCH is unresolved:
+    // they must queue behind it instead of racing the updated_at guard.
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Completes homework" })).getByRole("radio", {
+        name: "Adequate",
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Save draft/i }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(patchCount).toBe(1);
+
+    await act(async () => {
+      release!();
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    });
+    expect(patchCount).toBe(2);
+
+    const rows = termSkillsForDisplay(skillsPayload())[0].rows;
+    expect(rows[0].value).toBe("Excellent");
+    expect(rows[4].value).toBe("Adequate");
+  });
 });
 
 describe("Director's comment", () => {
   it("lets an admin paste a multiline comment into a draft and persists it", async () => {
     mocks.role = "admin";
     await openReport({ variant: "admin" });
-    const box = screen.getByRole("textbox", { name: DIRECTOR_COMMENT_HEADING }) as HTMLTextAreaElement;
+    const box = screen.getByRole("textbox", {
+      name: DIRECTOR_COMMENT_HEADING,
+    }) as HTMLTextAreaElement;
     const pasted = "Line one of the review.\nLine two.\n\nLine four.";
     fireEvent.change(box, { target: { value: pasted } });
     await act(async () => {});
@@ -316,9 +378,12 @@ describe("Director's comment", () => {
     const pasted = ["Line one of the teacher's write-up.", "Line two."].join("\n");
     fireEvent.change(box, { target: { value: pasted } });
     await act(async () => {});
-    await waitFor(() => expect(directorPayload()).toContain("Line one of the teacher's write-up."), {
-      timeout: 5000,
-    });
+    await waitFor(
+      () => expect(directorPayload()).toContain("Line one of the teacher's write-up."),
+      {
+        timeout: 5000,
+      }
+    );
     expect(directorPayload()).toContain("<br>Line two.");
     expect(stored().body).toContain("Line one of the teacher's write-up.");
     first.view.unmount();
@@ -335,7 +400,7 @@ describe("Director's comment", () => {
   it("keeps the field read-only for a teacher who cannot author it", async () => {
     await openReport();
     expect(screen.queryByRole("textbox", { name: DIRECTOR_COMMENT_HEADING })).toBeNull();
-    expect(screen.getByText(/director adds this comment during review/i)).toBeTruthy();
+    expect(screen.getByText(/added before the report is published/i)).toBeTruthy();
   });
 
   it("does not let a teacher remove the director's comment field", async () => {
@@ -374,9 +439,9 @@ describe("Director's comment", () => {
     (globalThis as unknown as { React: typeof React }).React = React;
     const { default: TeacherReportPage } = await import("@/app/app/reports/[id]/page");
     const endOfTerm = await TeacherReportPage({ params: Promise.resolve({ id: reportId }) });
-    expect((endOfTerm as { props: { canEditDirectorComment?: boolean } }).props.canEditDirectorComment).toBe(
-      true
-    );
+    expect(
+      (endOfTerm as { props: { canEditDirectorComment?: boolean } }).props.canEditDirectorComment
+    ).toBe(true);
 
     stored().report_type = "incident";
     const incident = await TeacherReportPage({ params: Promise.resolve({ id: reportId }) });
@@ -419,9 +484,11 @@ describe("editing after saving", () => {
     });
     const { report } = (await res.json()) as { report: ReportDetailRow };
     const sections = structuredClone(report.sections!) as any[];
-    sections.find((s: any) => s.heading === "Skills report")!.paragraphs[0].html = encodeTermSkills({
-      "0-1": "Adequate",
-    });
+    sections.find((s: any) => s.heading === "Skills report")!.paragraphs[0].html = encodeTermSkills(
+      {
+        "0-1": "Adequate",
+      }
+    );
     const patched = await patchReport(
       new Request("http://localhost", { method: "PATCH", body: JSON.stringify({ sections }) }),
       { params: Promise.resolve({ id: reportId }) }

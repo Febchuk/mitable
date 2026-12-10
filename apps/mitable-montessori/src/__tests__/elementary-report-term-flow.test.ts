@@ -805,7 +805,8 @@ it("lets a teacher author the end-of-term director's comment but not delete or r
   ).toBe("Written by the class teacher.");
 
   const renamed = structuredClone(report.sections) as StoredSections;
-  renamed.find((section) => section.heading === DIRECTOR_COMMENT_HEADING)!.heading = "Another heading";
+  renamed.find((section) => section.heading === DIRECTOR_COMMENT_HEADING)!.heading =
+    "Another heading";
   expect((await patch(String(report.id), { sections: renamed })).status).toBe(403);
 
   const removed = structuredClone(report.sections) as StoredSections;

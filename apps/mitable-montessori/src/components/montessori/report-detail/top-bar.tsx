@@ -184,6 +184,15 @@ function TopBarActions({
   onDeleteClick?: () => void;
   onEdit?: () => void;
 }) {
+  // End-of-term reports stay editable until they are sent, so the action area
+  // carries the same Edit affordance for staff and admins.
+  const editAction = onEdit ? (
+    <button type="button" className="rd-btn rd-btn-secondary" onClick={onEdit}>
+      <Pencil size={14} strokeWidth={2} />
+      Edit
+    </button>
+  ) : null;
+
   if (status === "sent") {
     return (
       <>
@@ -209,12 +218,7 @@ function TopBarActions({
   if (status === "approved" && isAdmin) {
     return (
       <>
-        {onEdit && (
-          <button type="button" className="rd-btn rd-btn-secondary" onClick={onEdit}>
-            <Pencil size={14} strokeWidth={2} />
-            Edit
-          </button>
-        )}
+        {editAction}
         <button
           type="button"
           className="rd-btn rd-btn-primary"
@@ -248,12 +252,7 @@ function TopBarActions({
   if ((status === "draft" || status === "review") && isAdmin) {
     return (
       <>
-        {onEdit && (
-          <button type="button" className="rd-btn rd-btn-secondary" onClick={onEdit}>
-            <Pencil size={14} strokeWidth={2} />
-            Edit
-          </button>
-        )}
+        {editAction}
         <button
           type="button"
           className="rd-btn rd-btn-primary"
@@ -287,12 +286,7 @@ function TopBarActions({
   // draft or changes_requested — teacher sends directly to parents
   return (
     <>
-      {onEdit && (
-        <button type="button" className="rd-btn rd-btn-secondary" onClick={onEdit}>
-          <Pencil size={14} strokeWidth={2} />
-          Edit
-        </button>
-      )}
+      {editAction}
       {onSaveDraft && (
         <button type="button" className="rd-btn rd-btn-secondary" onClick={onSaveDraft}>
           <FileText size={14} strokeWidth={2} />

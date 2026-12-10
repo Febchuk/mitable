@@ -10,8 +10,7 @@ export default async function TeacherReportPage({ params }: { params: Promise<{ 
 
   // The director's comment is a manual field: any staff member who can already
   // edit an unsent end-of-term report writes it themselves.
-  const canEditDirectorComment =
-    ctx?.role === "admin" || report.reportType === "major";
+  const canEditDirectorComment = ctx?.role === "admin" || report.reportType === "major";
 
   return (
     <ReportWorkspace

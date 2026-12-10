@@ -15,8 +15,9 @@ export function ReportWorkspace({
   variant?: "teacher" | "admin";
   schoolName?: string | null;
   /**
-   * The director's comment is authored by the school admin, so this follows the
-   * signed-in role rather than which layout (teacher/admin) renders the report.
+   * The director's comment is supplied manually, so whoever can already edit
+   * the report authors it: end-of-term staff and the admin they report to.
+   * It follows the signed-in role rather than which layout renders the report.
    */
   canEditDirectorComment?: boolean;
 }) {
