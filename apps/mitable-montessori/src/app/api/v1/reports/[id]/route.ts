@@ -46,7 +46,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const { data: existing } = await supabase
     .from("reports")
     .select(
-      "id, status, updated_at, classroom_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
+      "id, status, report_type, updated_at, classroom_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -62,6 +62,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (existing.status === "sent") {
     return NextResponse.json({ error: "Sent reports cannot be edited" }, { status: 409 });
   }
+  // School + classroom boundaries stay as they are: only an admin in the same
+  // school or a teacher still assigned to the report's classroom may write.
   if (auth.user.role !== "admin" && !(await requireTeacherForClassroom(existing.classroom_id))) {
     return NextResponse.json({ error: "Not assigned to this classroom" }, { status: 403 });
   }
@@ -106,10 +108,13 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   // A teacher editing a report that's awaiting review pulls it back to draft so the
   // reviewer doesn't see a moving target. Logged as an `edited` review
-  // action with notes that explain the auto-revert.
+  // action with notes that explain the auto-revert. End-of-term reports are
+  // exempt: staff keep editing a saved draft or a legacy awaiting-review copy
+  // in place until it is published, without a return-to-draft round trip.
   const revertedFromReview =
     auth.user.role !== "admin" &&
-    (existing as unknown as { status: string }).status === "submitted_for_review";
+    (existing as unknown as { status: string }).status === "submitted_for_review" &&
+    (existing as unknown as { report_type: string }).report_type !== "major";
   if (revertedFromReview) {
     update.status = "draft";
   }

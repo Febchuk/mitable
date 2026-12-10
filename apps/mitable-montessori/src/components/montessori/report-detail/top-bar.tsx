@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, Download, FileText, Mail, Printer, Send, Trash2 } from "lucide-react";
+import { Check, Download, FileText, Mail, Pencil, Printer, Send, Trash2 } from "lucide-react";
 import type { Tone } from "../data";
 import { initialsFor } from "../data";
 
@@ -45,6 +45,7 @@ export function ReportTopBar({
   onApprove,
   onSendToParents,
   onDeleteClick,
+  onEdit,
   onBackClick,
 }: {
   child: ChildLike | undefined;
@@ -68,6 +69,8 @@ export function ReportTopBar({
   onApprove?: () => void;
   onSendToParents?: () => void;
   onDeleteClick?: () => void;
+  /** End-of-term only: opens the editor pane so authorized staff can revise a saved draft. */
+  onEdit?: () => void;
   /** When provided, the back chevron renders as a button calling this handler (used to guard unsaved-changes navigation). Otherwise falls back to a plain Link to reportsListHref. */
   onBackClick?: () => void;
 }) {
@@ -153,6 +156,7 @@ export function ReportTopBar({
               onApprove={onApprove}
               onSendToParents={onSendToParents}
               onDeleteClick={onDeleteClick}
+              onEdit={onEdit}
             />
           )}
         </div>
@@ -169,6 +173,7 @@ function TopBarActions({
   onApprove,
   onSendToParents,
   onDeleteClick,
+  onEdit,
 }: {
   status: ReportStatus;
   isAdmin: boolean;
@@ -177,6 +182,7 @@ function TopBarActions({
   onApprove?: () => void;
   onSendToParents?: () => void;
   onDeleteClick?: () => void;
+  onEdit?: () => void;
 }) {
   if (status === "sent") {
     return (
@@ -203,6 +209,12 @@ function TopBarActions({
   if (status === "approved" && isAdmin) {
     return (
       <>
+        {onEdit && (
+          <button type="button" className="rd-btn rd-btn-secondary" onClick={onEdit}>
+            <Pencil size={14} strokeWidth={2} />
+            Edit
+          </button>
+        )}
         <button
           type="button"
           className="rd-btn rd-btn-primary"
@@ -236,6 +248,12 @@ function TopBarActions({
   if ((status === "draft" || status === "review") && isAdmin) {
     return (
       <>
+        {onEdit && (
+          <button type="button" className="rd-btn rd-btn-secondary" onClick={onEdit}>
+            <Pencil size={14} strokeWidth={2} />
+            Edit
+          </button>
+        )}
         <button
           type="button"
           className="rd-btn rd-btn-primary"
@@ -269,6 +287,12 @@ function TopBarActions({
   // draft or changes_requested — teacher sends directly to parents
   return (
     <>
+      {onEdit && (
+        <button type="button" className="rd-btn rd-btn-secondary" onClick={onEdit}>
+          <Pencil size={14} strokeWidth={2} />
+          Edit
+        </button>
+      )}
       {onSaveDraft && (
         <button type="button" className="rd-btn rd-btn-secondary" onClick={onSaveDraft}>
           <FileText size={14} strokeWidth={2} />

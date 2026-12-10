@@ -14,6 +14,7 @@ export default async function AdminReportPage({ params }: { params: Promise<{ id
       backHref="/admin/reports"
       variant="admin"
       schoolName={ctx?.schoolName ?? null}
+      canEditDirectorComment={ctx?.role === "admin"}
     />
   );
 }

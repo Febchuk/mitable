@@ -105,6 +105,44 @@ function bodyToSections(body: string): LocalSection[] {
   ];
 }
 
+/**
+ * Rebuild a drafted report while preserving work the teacher did while the
+ * drafting agent was running. `start` is the editor state captured when
+ * drafting began, so a section (or the title) that differs from it was edited
+ * during the request and wins over the agent's older copy.
+ *
+ * Sections match by heading, not id: the agent rebuilds section ids, and a
+ * teacher's rating payload must land on the drafted section with that heading.
+ */
+function mergeDraftWithLocalEdits(
+  drafted: LocalDetail,
+  local: LocalDetail,
+  start: LocalDetail | null
+): LocalDetail {
+  if (!start) return drafted;
+  const headingOf = (section: LocalSection) => section.heading.trim().toLowerCase();
+  const editedHeadings = new Set(
+    local.sections
+      .filter((section) => {
+        const before = start.sections.find((s) => headingOf(s) === headingOf(section));
+        return !before || JSON.stringify(before) !== JSON.stringify(section);
+      })
+      .map(headingOf)
+  );
+  const titleEdited = local.title !== start.title;
+  if (editedHeadings.size === 0 && !titleEdited) return drafted;
+  const sections = drafted.sections.map((section) => {
+    if (!editedHeadings.has(headingOf(section))) return section;
+    const localSection = local.sections.find((s) => headingOf(s) === headingOf(section));
+    return localSection ? { ...section, paragraphs: localSection.paragraphs } : section;
+  });
+  return {
+    ...drafted,
+    title: titleEdited ? local.title : drafted.title,
+    sections,
+  };
+}
+
 /** Strip ephemeral ghost slots before PATCH — ghosts live in chat + local UI until Accept. */
 function sectionsForPersist(sections: LocalSection[]): Omit<LocalSection, "ghostEdit">[] {
   return sections.map(({ ghostEdit: _ghost, ...s }) => s);
@@ -175,6 +213,7 @@ export function ReportDetail({
   report,
   backToReportsHref = "/app/reports",
   isAdmin: isAdminProp = false,
+  canEditDirectorComment: canEditDirectorCommentProp,
   hideBackLink = false,
   hideTopBarActions = false,
   hideTopBar = false,
@@ -194,6 +233,11 @@ export function ReportDetail({
   /** Where "All reports" and post-delete navigation go (`/admin/reports` for admin). */
   backToReportsHref?: string;
   isAdmin?: boolean;
+  /**
+   * Whether the viewer may author the director's comment. Defaults to the
+   * admin layout; pass it explicitly when the role and the layout differ.
+   */
+  canEditDirectorComment?: boolean;
   /** When true (embedded in the rail view), suppresses the back-link and post-delete nav. */
   hideBackLink?: boolean;
   /** When true, suppresses the top-bar inline action buttons. The rail-view owns these via its action rail + modals — without this we get two Submit / Delete buttons stacked next to each other. */
@@ -229,6 +273,9 @@ export function ReportDetail({
   const pendingNavRef = React.useRef<string | null>(null);
   const [leaveBusy, setLeaveBusy] = React.useState(false);
   const draftKickedRef = React.useRef(false);
+  /** Editor state when the current /draft request started, used to tell apart
+   *  teacher edits made while the agent was running from the agent's output. */
+  const draftStartRef = React.useRef<LocalDetail | null>(null);
   /** Set while a /draft request is in flight so the overlay can abort it. */
   const draftAbortRef = React.useRef<AbortController | null>(null);
   const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -236,6 +283,11 @@ export function ReportDetail({
   const pendingSaveRef = React.useRef<LocalDetail | null>(null);
   /** When a save is in flight, this resolves once it completes — so flush() can await it. */
   const inFlightSaveRef = React.useRef<Promise<void> | null>(null);
+  // Latest detail snapshot for chat-driven mutations and async callbacks.
+  const detailRef = React.useRef(detail);
+  detailRef.current = detail;
+  /** Assigned once `queueSave` exists, so the autofill callback can use it. */
+  const queueSaveRef = React.useRef<((next: LocalDetail) => void) | null>(null);
 
   const empty =
     !report.body?.trim() &&
@@ -253,6 +305,7 @@ export function ReportDetail({
     setIsDrafting(true);
     const ac = new AbortController();
     draftAbortRef.current = ac;
+    draftStartRef.current = detailRef.current;
     const stash = readStoredDraftCapture(report.id);
 
     try {
@@ -281,8 +334,16 @@ export function ReportDetail({
       };
       clearStoredDraftCapture(report.id);
       if (json.report) {
-        setDetail(buildLocalDetail(json.report, locale));
-        setIsDirty(false);
+        // The agent wrote the report from the snapshot it read when the request
+        // started. Sections the teacher changed while it was running are newer
+        // than that response, so keep them instead of showing (and later
+        // persisting) the agent's older copy.
+        const drafted = buildLocalDetail(json.report, locale);
+        const merged = mergeDraftWithLocalEdits(drafted, detailRef.current, draftStartRef.current);
+        const keptLocalEdits = merged !== drafted;
+        setDetail(merged);
+        setIsDirty(keptLocalEdits);
+        if (keptLocalEdits) queueSaveRef.current?.(merged);
       }
       router.refresh();
     } catch (err: unknown) {
@@ -355,29 +416,67 @@ export function ReportDetail({
     }
   }, [report.id, router, backToReportsHref]);
 
-  // Inner save: actually fires the PATCH. Tracks in-flight so flush() can await.
+  /**
+   * Inner save: actually fires the PATCH. Tracks in-flight so flush() can await.
+   *
+   * Saves are serialized: a PATCH that lands while another is in flight would
+   * race the optimistic `updated_at` guard server-side, so the second request
+   * gets a 409 and its edits are dropped even though they were newer. Instead
+   * a concurrent request re-queues the snapshot and the in-flight promise
+   * loops until the newest state is written.
+   */
+  const saveInFlightRef = React.useRef(false);
+  const runSave = React.useCallback(
+    async (next: LocalDetail): Promise<boolean> => {
+      try {
+        const res = await fetch(`/api/v1/reports/${report.id}`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            title: next.title,
+            sections: sectionsForPersist(next.sections),
+            body: sectionsToBody(next.sections),
+          }),
+        });
+        if (!res.ok) {
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          // Keep the snapshot queued so "Save draft" retries it instead of
+          // reporting "No changes to save" after a failed autosave.
+          if (!pendingSaveRef.current) pendingSaveRef.current = next;
+          ToastBus.push({ message: data.error || "Couldn't save changes. Try again." });
+          return false;
+        }
+        // Only clear the dirty flag for the state we actually persisted; a
+        // newer edit may have landed while this request was in flight.
+        if (!pendingSaveRef.current) setIsDirty(false);
+        return true;
+      } catch {
+        if (!pendingSaveRef.current) pendingSaveRef.current = next;
+        ToastBus.push({ message: "Couldn't reach the server. Your changes are unsaved." });
+        return false;
+      }
+    },
+    [report.id]
+  );
+
   const performSave = React.useCallback(
     (next: LocalDetail): Promise<void> => {
-      pendingSaveRef.current = null;
       const promise = (async () => {
         setIsSaving(true);
+        saveInFlightRef.current = true;
         try {
-          const res = await fetch(`/api/v1/reports/${report.id}`, {
-            method: "PATCH",
-            credentials: "include",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              title: next.title,
-              sections: sectionsForPersist(next.sections),
-              body: sectionsToBody(next.sections),
-            }),
-          });
-          if (!res.ok) {
-            ToastBus.push({ message: "Couldn't save changes. Try again." });
-          } else {
-            setIsDirty(false);
+          let current: LocalDetail = next;
+          for (;;) {
+            // Another edit may have queued a newer snapshot while the last
+            // request was in flight; write that one too before settling.
+            if (pendingSaveRef.current) current = pendingSaveRef.current;
+            pendingSaveRef.current = null;
+            const saved = await runSave(current);
+            if (!saved || !pendingSaveRef.current) break;
           }
         } finally {
+          saveInFlightRef.current = false;
           setIsSaving(false);
         }
       })();
@@ -387,7 +486,7 @@ export function ReportDetail({
       });
       return promise;
     },
-    [report.id]
+    [runSave]
   );
 
   // Debounced PATCH on edit.
@@ -398,7 +497,7 @@ export function ReportDetail({
       saveTimer.current = setTimeout(() => {
         saveTimer.current = null;
         const pending = pendingSaveRef.current;
-        if (pending) void performSave(pending);
+        if (pending && !saveInFlightRef.current) void performSave(pending);
       }, 800);
     },
     [performSave]
@@ -414,11 +513,12 @@ export function ReportDetail({
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
-      const pending = pendingSaveRef.current;
-      if (pending) await performSave(pending);
-    } else if (inFlightSaveRef.current) {
+    }
+    if (saveInFlightRef.current && inFlightSaveRef.current) {
       await inFlightSaveRef.current;
     }
+    const pending = pendingSaveRef.current;
+    if (pending) await performSave(pending);
   }, [performSave]);
 
   const onChange = React.useCallback(
@@ -435,11 +535,7 @@ export function ReportDetail({
     setDetail(next);
   }, []);
 
-  // Latest detail snapshot for chat-driven mutations. Using a ref so the
-  // handlers below don't recreate on every keystroke (would re-publish to
-  // ActiveReportContext and remount ChatPane, losing local input state).
-  const detailRef = React.useRef(detail);
-  detailRef.current = detail;
+  queueSaveRef.current = queueSave;
 
   const applyProposalToDetail = React.useCallback(
     (args: { sectionId: string; paragraphId: string; newText: string }) => {
@@ -738,6 +834,16 @@ export function ReportDetail({
     window.print();
   }, []);
 
+  /** Switch to the editor pane and focus the title so staff land in the form. */
+  const handleEdit = React.useCallback(() => {
+    setViewMode("editor");
+    requestAnimationFrame(() => {
+      const title = document.querySelector<HTMLInputElement>(".rd-report-title-input");
+      title?.focus();
+      title?.select();
+    });
+  }, [setViewMode]);
+
   const handleDownloadPdf = React.useCallback(async () => {
     if (downloadBusy) return;
     setDownloadBusy(true);
@@ -778,6 +884,9 @@ export function ReportDetail({
       : isDirty
         ? DIRTY_LABEL
         : detail.savedMeta;
+
+  /** End-of-term ("major") reports carry the report the customer edits after saving. */
+  const isEndOfTerm = report.reportType === "major";
 
   const topbarStatus =
     report.status === "sent"
@@ -901,12 +1010,25 @@ export function ReportDetail({
             onPrint={handlePrint}
             onDownloadPdf={() => void handleDownloadPdf()}
             onBackClick={hideBackLink ? undefined : handleBackClick}
+            onEdit={
+              // End-of-term reports stay editable by staff who can open them
+              // until they are sent. Visible even in the editor so a report
+              // opened from the list never looks locked; clicking it puts the
+              // cursor in the form, and from Preview it switches back.
+              isEndOfTerm && report.status !== "sent" ? handleEdit : undefined
+            }
             onSaveDraft={
               topbarStatus === "draft"
                 ? () => {
-                    const pending = pendingSaveRef.current;
-                    if (pending) void performSave(pending);
-                    else ToastBus.push({ message: "No changes to save." });
+                    // Save the state on screen, not just whatever the debounce
+                    // happens to hold: a failed autosave leaves edits queued,
+                    // and a slow one leaves them pending.
+                    const next = pendingSaveRef.current ?? detailRef.current;
+                    if (!isDirty && !pendingSaveRef.current) {
+                      ToastBus.push({ message: "No changes to save." });
+                      return;
+                    }
+                    void performSave(next);
                   }
                 : undefined
             }
@@ -930,7 +1052,9 @@ export function ReportDetail({
             <div className={viewMode === "editor" ? "rd-pane-wrap" : "rd-pane-wrap rd-pane-hidden"}>
               <ReportPane
                 plainTextEditing={report.reportType === "project"}
-                canEditDirectorComment={isAdmin && report.status !== "sent"}
+                canEditDirectorComment={
+                  (canEditDirectorCommentProp ?? isAdmin) && report.status !== "sent"
+                }
                 studentName={report.studentName}
                 reportType={report.reportType}
                 periodLabel={periodLabel}

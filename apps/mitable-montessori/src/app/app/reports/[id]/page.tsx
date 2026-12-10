@@ -9,6 +9,11 @@ export default async function TeacherReportPage({ params }: { params: Promise<{ 
   if (!report) notFound();
 
   return (
-    <ReportWorkspace report={report} backHref="/app/reports" schoolName={ctx?.schoolName ?? null} />
+    <ReportWorkspace
+      report={report}
+      backHref="/app/reports"
+      schoolName={ctx?.schoolName ?? null}
+      canEditDirectorComment={ctx?.role === "admin"}
+    />
   );
 }
