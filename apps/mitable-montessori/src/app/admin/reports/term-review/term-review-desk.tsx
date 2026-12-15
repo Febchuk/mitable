@@ -331,6 +331,7 @@ function ChildReview({
     "saved"
   );
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = React.useRef(false);
   const latest = React.useRef<PaneDetail | null>(null);
 
   const save = React.useCallback(
@@ -364,16 +365,44 @@ function ChildReview({
     setDetail(next);
     latest.current = next;
     setSaveState("pending");
+    pending.current = true;
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void save(next), 800);
+    timer.current = setTimeout(() => {
+      pending.current = false;
+      void save(next);
+    }, 800);
   };
 
-  React.useEffect(
-    () => () => {
+  // Autosave is debounced, so leaving this pane mid-edit would drop the write.
+  React.useEffect(() => {
+    const flush = () => {
+      const next = latest.current;
+      if (!pending.current || !next) return;
+      pending.current = false;
+      const body = JSON.stringify({
+        title: next.title,
+        sections: next.sections.map(({ ghostEdit: _ghost, ...section }) => section),
+        body: sectionsToBody(next.sections),
+      });
+      void fetch(`/api/v1/reports/${report?.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        ...(body.length < 60_000 ? { keepalive: true } : {}),
+        body,
+      }).catch(() => {});
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
       if (timer.current) clearTimeout(timer.current);
-    },
-    []
-  );
+      flush();
+    };
+  }, [report?.id]);
 
   // After a grade changes, pull the report's refreshed results table into the editor
   // without touching anything else being edited.

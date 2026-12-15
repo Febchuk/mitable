@@ -38,6 +38,7 @@ import { ReportChatLauncher } from "./report-chat-drawer";
 import type { ReportMediaItem } from "@/lib/media/report-media";
 
 const DIRTY_LABEL = "Unsaved changes";
+const NOT_SAVED_LABEL = "Not saved — retry from Save draft";
 const SAVING_LABEL = "Saving…";
 
 type LocalSection = {
@@ -266,6 +267,8 @@ export function ReportDetail({
   const [detail, setDetail] = React.useState<LocalDetail>(() => buildLocalDetail(report, locale));
   const [isDirty, setIsDirty] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
+  /** Set when a write is rejected or unreachable, cleared by the next success. */
+  const [saveFailed, setSaveFailed] = React.useState(false);
   const [isDrafting, setIsDrafting] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [deleteBusy, setDeleteBusy] = React.useState(false);
@@ -279,6 +282,8 @@ export function ReportDetail({
   const draftStartRef = React.useRef<LocalDetail | null>(null);
   /** This report instance's root, so focus helpers stay inside it. */
   const rootRef = React.useRef<HTMLDivElement | null>(null);
+  /** Revision this editor last saw; a write against a newer one is a conflict. */
+  const baseUpdatedAtRef = React.useRef<string | undefined>(report.updatedAt);
   /** Set while a /draft request is in flight so the overlay can abort it. */
   const draftAbortRef = React.useRef<AbortController | null>(null);
   const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -441,6 +446,7 @@ export function ReportDetail({
             title: next.title,
             sections: sectionsForPersist(next.sections),
             body: sectionsToBody(next.sections),
+            baseUpdatedAt: baseUpdatedAtRef.current,
           }),
         });
         if (!res.ok) {
@@ -448,15 +454,20 @@ export function ReportDetail({
           // Keep the snapshot queued so "Save draft" retries it instead of
           // reporting "No changes to save" after a failed autosave.
           if (!pendingSaveRef.current) pendingSaveRef.current = next;
+          setSaveFailed(true);
           ToastBus.push({ message: data.error || "Couldn't save changes. Try again." });
           return false;
         }
         // Only clear the dirty flag for the state we actually persisted; a
         // newer edit may have landed while this request was in flight.
+        const data = (await res.json().catch(() => ({}))) as { updatedAt?: string };
+        if (data.updatedAt) baseUpdatedAtRef.current = data.updatedAt;
         if (!pendingSaveRef.current) setIsDirty(false);
+        setSaveFailed(false);
         return true;
       } catch {
         if (!pendingSaveRef.current) pendingSaveRef.current = next;
+        setSaveFailed(true);
         ToastBus.push({ message: "Couldn't reach the server. Your changes are unsaved." });
         return false;
       }
@@ -545,6 +556,7 @@ export function ReportDetail({
       title: pending.title,
       sections: sectionsForPersist(pending.sections),
       body: sectionsToBody(pending.sections),
+      baseUpdatedAt: baseUpdatedAtRef.current,
     });
     void fetch(`/api/v1/reports/${report.id}`, {
       method: "PATCH",
@@ -839,6 +851,7 @@ export function ReportDetail({
   const isDirtyRef = React.useRef(isDirty);
   isDirtyRef.current = isDirty;
   React.useEffect(() => {
+    baseUpdatedAtRef.current = report.updatedAt;
     if (isDirtyRef.current) return;
     // Keep pending ghost suggestions when the parent refetches after unrelated saves.
     if (detailRef.current.sections.some((s) => s.ghostEdit)) return;
@@ -934,9 +947,11 @@ export function ReportDetail({
     ? SAVING_LABEL
     : isDrafting
       ? "Drafting with assistant…"
-      : isDirty
-        ? DIRTY_LABEL
-        : detail.savedMeta;
+      : saveFailed
+        ? NOT_SAVED_LABEL
+        : isDirty
+          ? DIRTY_LABEL
+          : detail.savedMeta;
 
   /** End-of-term ("major") reports carry the report the customer edits after saving. */
   const isEndOfTerm = report.reportType === "major";
@@ -1053,7 +1068,7 @@ export function ReportDetail({
             dayLabel={periodLabel || detail.dayLabel}
             classroom={detail.classroom}
             savedMeta={savedMeta}
-            savedMetaDirty={isDirty || isDrafting || isSaving}
+            savedMetaDirty={isDirty || isDrafting || isSaving || saveFailed}
             reportsListHref={hideBackLink ? undefined : backToReportsHref}
             isAdmin={isAdmin}
             actionBusy={actionBusy}

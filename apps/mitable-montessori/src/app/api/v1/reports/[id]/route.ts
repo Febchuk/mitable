@@ -67,6 +67,16 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (auth.user.role !== "admin" && !(await requireTeacherForClassroom(existing.classroom_id))) {
     return NextResponse.json({ error: "Not assigned to this classroom" }, { status: 403 });
   }
+  // A stale editor (another tab, a phone left open) must not overwrite an edit
+  // it never saw. The editor sends the revision it loaded; a mismatch is a
+  // conflict the person resolves by reloading.
+  if (parsed.data.baseUpdatedAt && parsed.data.baseUpdatedAt !== existing.updated_at) {
+    return NextResponse.json(
+      { error: "This report changed elsewhere. Reload before saving your edits." },
+      { status: 409 }
+    );
+  }
+
   const savedSections = (existing.sections ?? []) as Array<{
     id: string;
     heading: string;
@@ -145,7 +155,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   let mutation = supabase.from("reports").update(update).eq("id", id).eq("status", existing.status);
   if (existing.updated_at) mutation = mutation.eq("updated_at", existing.updated_at);
-  const { data: saved, error } = await mutation.select("id").maybeSingle();
+  const { data: saved, error } = await mutation.select("id, updated_at").maybeSingle();
   if (error) {
     return NextResponse.json(
       { error: "Failed to update report", details: error.message },
@@ -196,7 +206,11 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     });
   }
 
-  return NextResponse.json({ ok: true, revertedFromReview });
+  return NextResponse.json({
+    ok: true,
+    revertedFromReview,
+    updatedAt: (saved as { updated_at?: string }).updated_at,
+  });
 }
 
 export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {
