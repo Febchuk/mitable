@@ -251,4 +251,73 @@ describe("Editor autosave", () => {
     expect(res.status).toBe(409);
     expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Excellent");
   });
+
+  it("reports an unreachable server, then saves the same edit on retry", async () => {
+    await openReport();
+    const realFetch = globalThis.fetch;
+    let offline = true;
+    globalThis.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes("/api/v1/reports/") && init?.method === "PATCH" && offline) {
+        throw new TypeError("Failed to fetch");
+      }
+      return realFetch(input, init);
+    }) as unknown as typeof fetch;
+
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Excellent",
+      })
+    );
+    await waitFor(() => expect(screen.getByText(/not saved/i)).toBeTruthy(), { timeout: 5000 });
+    expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBeNull();
+
+    offline = false;
+    fireEvent.click(screen.getByRole("button", { name: /Save draft/i }));
+    await waitFor(
+      () => expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Excellent"),
+      { timeout: 5000 }
+    );
+  });
+
+  it("writes the newest edit when the editor closes with a save in flight", async () => {
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let patchCount = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes("/api/v1/reports/") && init?.method === "PATCH") {
+        patchCount += 1;
+        if (patchCount === 1) await gate;
+      }
+      return realFetch(input, init);
+    }) as unknown as typeof fetch;
+
+    const first = await openReport();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Adequate",
+      })
+    );
+    await waitFor(() => expect(patchCount).toBe(1), { timeout: 5000 });
+
+    // A newer edit lands, then the teacher leaves while the first write is open.
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Completes homework" })).getByRole("radio", {
+        name: "Excellent",
+      })
+    );
+    first.view.unmount();
+    await act(async () => {
+      release!();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    const rows = termSkillsForDisplay(skillsPayload())[0].rows;
+    expect(rows[0].value).toBe("Adequate");
+    expect(rows[4].value).toBe("Excellent");
+  });
 });
