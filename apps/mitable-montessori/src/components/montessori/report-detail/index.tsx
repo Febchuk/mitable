@@ -531,6 +531,55 @@ export function ReportDetail({
     if (pending) await performSave(pending);
   }, [performSave]);
 
+  /**
+   * Send the queued snapshot without waiting, for the moments the editor is
+   * about to stop existing — leaving the page, closing it, or a navigation the
+   * unsaved-changes dialog never sees. Autosave is debounced, so without this
+   * the newest ratings die with the component.
+   */
+  const flushQueuedSaveOnExit = React.useCallback(() => {
+    const pending = pendingSaveRef.current;
+    if (!pending || saveInFlightRef.current) return;
+    pendingSaveRef.current = null;
+    const body = JSON.stringify({
+      title: pending.title,
+      sections: sectionsForPersist(pending.sections),
+      body: sectionsToBody(pending.sections),
+    });
+    void fetch(`/api/v1/reports/${report.id}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      // keepalive survives the unmount; the browser caps such bodies at 64 KiB.
+      ...(body.length < 60_000 ? { keepalive: true } : {}),
+      body,
+    }).catch(() => {});
+  }, [report.id]);
+
+  React.useEffect(() => {
+    return () => {
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      flushQueuedSaveOnExit();
+    };
+  }, [flushQueuedSaveOnExit]);
+
+  // A tab that is closed or backgrounded can skip React teardown entirely.
+  React.useEffect(() => {
+    const onPageHide = () => flushQueuedSaveOnExit();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushQueuedSaveOnExit();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [flushQueuedSaveOnExit]);
+
   const onChange = React.useCallback(
     (next: LocalDetail) => {
       setDetail(next);
@@ -763,12 +812,6 @@ export function ReportDetail({
   );
 
   usePublishActiveReport(chatMode === "dock" ? activeReportSnapshot : null);
-
-  React.useEffect(() => {
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    };
-  }, []);
 
   // beforeunload guard: warn the user if they try to close the tab, refresh,
   // or browser-back to a non-Next URL while there are pending edits the

@@ -350,6 +350,36 @@ describe("Skills report ratings", () => {
     expect(rows[0].value).toBe("Excellent");
     expect(rows[4].value).toBe("Adequate");
   });
+
+  it("saves a queued rating when the editor unmounts before the debounce fires", async () => {
+    const first = await openReport();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Excellent",
+      })
+    );
+    await act(async () => {});
+    first.view.unmount();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Excellent");
+  });
+
+  it("saves a queued rating when the tab is hidden before the debounce fires", async () => {
+    await openReport();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Adequate",
+      })
+    );
+    await act(async () => {});
+    await act(async () => {
+      window.dispatchEvent(new Event("pagehide"));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Adequate");
+  });
 });
 
 describe("Director's comment", () => {
