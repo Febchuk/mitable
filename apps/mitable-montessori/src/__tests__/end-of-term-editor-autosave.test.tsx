@@ -410,4 +410,34 @@ describe("Editor autosave", () => {
     expect(screen.getByText("Saved less than a minute ago")).toBeTruthy();
     expect(before).toBe("Saved less than a minute ago");
   });
+
+  it("offers Try again and Reload when the latest changes are not saved", async () => {
+    const realFetch = globalThis.fetch;
+    let failNext = true;
+    globalThis.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes("/api/v1/reports/") && init?.method === "PATCH" && failNext) {
+        failNext = false;
+        return new Response(JSON.stringify({ error: "Nope" }), { status: 409 });
+      }
+      return realFetch(input, init);
+    }) as unknown as typeof fetch;
+
+    await openReport();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Excellent",
+      })
+    );
+    const banner = await screen.findByRole("alert");
+    expect(within(banner).getByText(/changes aren't saved/i)).toBeTruthy();
+    expect(within(banner).getByRole("button", { name: "Reload" })).toBeTruthy();
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Try again" }));
+    await waitFor(
+      () => expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Excellent"),
+      { timeout: 5000 }
+    );
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull(), { timeout: 5000 });
+  });
 });

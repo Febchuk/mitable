@@ -60,8 +60,12 @@ main:has(.rd-root) {
   animation: rd-fade-in 180ms ease;
 }
 @keyframes rd-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .rd-chat-drawer {
@@ -100,8 +104,14 @@ main:has(.rd-root) {
   animation: rd-drawer-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes rd-drawer-rise {
-  from { transform: translateY(12px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 
 .rd-chat-drawer-head {
@@ -168,7 +178,10 @@ main:has(.rd-root) {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
 }
 .rd-mic-circle:hover {
   background: var(--color-muted);
@@ -180,8 +193,13 @@ main:has(.rd-root) {
   animation: rd-mic-pulse 1.4s ease-in-out infinite;
 }
 @keyframes rd-mic-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(196, 106, 79, 0.45); }
-  50% { box-shadow: 0 0 0 6px rgba(196, 106, 79, 0); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(196, 106, 79, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(196, 106, 79, 0);
+  }
 }
 
 .rd-composer-pill {
@@ -194,7 +212,9 @@ main:has(.rd-root) {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 999px;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 .rd-composer-pill:focus-within {
   border-color: var(--color-terracotta);
@@ -460,6 +480,28 @@ main:has(.rd-root) {
   letter-spacing: 0.04em;
 }
 
+/* ---------- Save failure ---------- */
+.rd-save-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 auto 12px;
+  max-width: 980px;
+  padding: 10px 16px;
+  border: 1px solid var(--color-terracotta-deep);
+  border-radius: 12px;
+  background: var(--color-butter-soft);
+  color: var(--color-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.rd-save-banner-actions {
+  display: flex;
+  gap: 8px;
+}
+
 /* ---------- Status pill ---------- */
 .rd-pill {
   display: inline-flex;
@@ -504,7 +546,10 @@ main:has(.rd-root) {
   background: transparent;
   color: inherit;
   font-family: inherit;
-  transition: background 140ms ease, border-color 140ms ease, color 140ms ease,
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
     box-shadow 180ms ease;
 }
 .rd-btn-ghost {
@@ -573,7 +618,10 @@ main:has(.rd-root) {
   cursor: pointer;
   font-family: inherit;
   flex-shrink: 0;
-  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition:
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
 }
 .rd-panel-toggle:hover {
   background: var(--color-muted);
@@ -1041,7 +1089,10 @@ main:has(.rd-root) {
   background: transparent;
   border: 1px solid var(--color-border-strong);
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
 }
 .rd-report-loading-cancel:hover {
   background: var(--color-muted);
@@ -1064,7 +1115,9 @@ main:has(.rd-root) {
   padding: 48px 32px 64px;
   background: #ffffff;
   border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(31, 27, 22, 0.06), 0 12px 36px rgba(31, 27, 22, 0.10);
+  box-shadow:
+    0 1px 2px rgba(31, 27, 22, 0.06),
+    0 12px 36px rgba(31, 27, 22, 0.1);
   color: var(--color-ink);
 }
 .rd-report-logo {
@@ -1203,7 +1256,10 @@ main:has(.rd-root) {
   color: var(--color-ink-muted);
   cursor: pointer;
   font-family: inherit;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
 }
 .rd-section-delete:hover {
   border-color: var(--color-terracotta);
@@ -1308,7 +1364,9 @@ main:has(.rd-root) {
   font-family: inherit;
   color: var(--color-ink);
   outline: none;
-  transition: border-color 140ms ease, box-shadow 180ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms ease;
 }
 .rd-new-section-input:focus {
   border-color: var(--color-terracotta);
@@ -1341,7 +1399,9 @@ main:has(.rd-root) {
   gap: 4px;
   opacity: 0;
   transform: translateX(4px);
-  transition: opacity 140ms ease, transform 140ms ease;
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
 }
 .rd-para-action {
   padding: 4px 8px;
@@ -1549,8 +1609,16 @@ main:has(.rd-root) {
   animation-delay: 0.3s;
 }
 @keyframes rd-thinking-bounce {
-  0%, 80%, 100% { opacity: 0.4; transform: translateY(0); }
-  40% { opacity: 1; transform: translateY(-3px); }
+  0%,
+  80%,
+  100% {
+    opacity: 0.4;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
 }
 
 .rd-msg-error .rd-body {
@@ -1787,8 +1855,13 @@ main:has(.rd-root) {
   animation: rd-mic-pulse 1.2s ease-in-out infinite;
 }
 @keyframes rd-mic-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(192, 96, 64, 0.35); }
-  50% { box-shadow: 0 0 0 4px rgba(192, 96, 64, 0); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(192, 96, 64, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(192, 96, 64, 0);
+  }
 }
 
 /* ---------- Mobile FAB + bottom sheet for the report editor chat ----------
@@ -1814,7 +1887,9 @@ main:has(.rd-root) {
   border: 3px solid var(--color-surface);
   z-index: 30;
   cursor: pointer;
-  transition: opacity 200ms ease, transform 200ms ease;
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease;
 }
 .rd-mobile-fab[data-hidden="true"] {
   opacity: 0;
@@ -2121,7 +2196,9 @@ main:has(.rd-root) {
   background: transparent;
   color: var(--color-ink-secondary);
   font-family: inherit;
-  transition: background 140ms ease, color 140ms ease;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
 }
 .rd-view-toggle-segment:hover {
   color: var(--color-ink);
@@ -2185,8 +2262,13 @@ main:has(.rd-root) {
   background: var(--color-muted, #f3efe6);
 }
 @keyframes rdPdfSkeletonPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
 }
 
 /* ---------- Screen / Print Parity Helpers ---------- */

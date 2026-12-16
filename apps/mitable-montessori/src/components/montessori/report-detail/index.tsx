@@ -1166,6 +1166,27 @@ export function ReportDetail({
             onDeleteClick={() => setDeleteDialogOpen(true)}
           />
         )}
+        {saveFailed ? (
+          <div className="rd-save-banner" role="alert">
+            <span>Your latest changes aren't saved.</span>
+            <div className="rd-save-banner-actions">
+              <button
+                type="button"
+                className="rd-btn rd-btn-secondary"
+                onClick={() => void performSave(pendingSaveRef.current ?? detailRef.current)}
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                className="rd-btn rd-btn-primary"
+                onClick={() => window.location.reload()}
+              >
+                Reload
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="rd-workspace">
           <div className="rd-split">
             <div className={viewMode === "editor" ? "rd-pane-wrap" : "rd-pane-wrap rd-pane-hidden"}>
