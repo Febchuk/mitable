@@ -38,6 +38,7 @@ import { ReportChatLauncher } from "./report-chat-drawer";
 import type { ReportMediaItem } from "@/lib/media/report-media";
 
 const DIRTY_LABEL = "Unsaved changes";
+const NOT_SAVED_LABEL = "Not saved — retry from Save draft";
 const SAVING_LABEL = "Saving…";
 
 type LocalSection = {
@@ -74,6 +75,42 @@ function fmtDay(d: string | null | undefined, locale: string): string {
 }
 
 /** Relative saved-at label using the user's UI locale. */
+/**
+ * "Saved 23 min ago" — the largest elapsed unit, floored, always derived from
+ * the last write the server acknowledged, never from when the page opened.
+ */
+function savedAgoLabel(updatedAt: string | undefined): string | null {
+  if (!updatedAt) return null;
+  const savedAt = new Date(updatedAt);
+  if (Number.isNaN(savedAt.getTime())) return null;
+  const now = new Date();
+  const diffMs = Math.max(0, now.getTime() - savedAt.getTime());
+  if (diffMs < 60_000) return "Saved less than a minute ago";
+
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return `Saved ${unit(mins, "min")} ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Saved ${unit(hours, "hour")} ago`;
+
+  const months = wholeMonths(savedAt, now);
+  if (months >= 12) return `Saved ${unit(Math.floor(months / 12), "year")} ago`;
+  if (months >= 1) return `Saved ${unit(months, "month")} ago`;
+  return `Saved ${unit(Math.floor(diffMs / 86_400_000), "day")} ago`;
+}
+
+/** "1 hour" / "3 hours"; minutes stay abbreviated. */
+function unit(count: number, name: "min" | "hour" | "day" | "month" | "year") {
+  if (name === "min") return `${count} min`;
+  return `${count} ${name}${count === 1 ? "" : "s"}`;
+}
+
+/** Completed calendar months, so "1 month" never means 28 days. */
+function wholeMonths(from: Date, to: Date) {
+  let months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+  if (to.getDate() < from.getDate()) months -= 1;
+  return Math.max(0, months);
+}
+
 function relSavedAt(updatedAt: string, locale: string): string {
   const dt = new Date(updatedAt);
   if (Number.isNaN(dt.getTime())) {
@@ -266,6 +303,11 @@ export function ReportDetail({
   const [detail, setDetail] = React.useState<LocalDetail>(() => buildLocalDetail(report, locale));
   const [isDirty, setIsDirty] = React.useState(false);
   const [isSaving, setIsSaving] = React.useState(false);
+  /** Set when a write is rejected or unreachable, cleared by the next success. */
+  const [saveFailed, setSaveFailed] = React.useState(false);
+  /** Server timestamp of the last acknowledged write — never a render time. */
+  const [lastSavedAt, setLastSavedAt] = React.useState<string | undefined>(report.updatedAt);
+  const [, setClockTick] = React.useState(0);
   const [isDrafting, setIsDrafting] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [deleteBusy, setDeleteBusy] = React.useState(false);
@@ -279,6 +321,8 @@ export function ReportDetail({
   const draftStartRef = React.useRef<LocalDetail | null>(null);
   /** This report instance's root, so focus helpers stay inside it. */
   const rootRef = React.useRef<HTMLDivElement | null>(null);
+  /** Revision this editor last saw; a write against a newer one is a conflict. */
+  const baseUpdatedAtRef = React.useRef<string | undefined>(report.updatedAt);
   /** Set while a /draft request is in flight so the overlay can abort it. */
   const draftAbortRef = React.useRef<AbortController | null>(null);
   const saveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -441,6 +485,7 @@ export function ReportDetail({
             title: next.title,
             sections: sectionsForPersist(next.sections),
             body: sectionsToBody(next.sections),
+            baseUpdatedAt: baseUpdatedAtRef.current,
           }),
         });
         if (!res.ok) {
@@ -448,15 +493,23 @@ export function ReportDetail({
           // Keep the snapshot queued so "Save draft" retries it instead of
           // reporting "No changes to save" after a failed autosave.
           if (!pendingSaveRef.current) pendingSaveRef.current = next;
+          setSaveFailed(true);
           ToastBus.push({ message: data.error || "Couldn't save changes. Try again." });
           return false;
         }
         // Only clear the dirty flag for the state we actually persisted; a
         // newer edit may have landed while this request was in flight.
+        const data = (await res.json().catch(() => ({}))) as { updatedAt?: string };
+        if (data.updatedAt) {
+          baseUpdatedAtRef.current = data.updatedAt;
+          setLastSavedAt(data.updatedAt);
+        }
         if (!pendingSaveRef.current) setIsDirty(false);
+        setSaveFailed(false);
         return true;
       } catch {
         if (!pendingSaveRef.current) pendingSaveRef.current = next;
+        setSaveFailed(true);
         ToastBus.push({ message: "Couldn't reach the server. Your changes are unsaved." });
         return false;
       }
@@ -499,7 +552,9 @@ export function ReportDetail({
     [runSave]
   );
 
-  // Debounced PATCH on edit.
+  // Debounced PATCH on edit. Short enough that a pause between fields feels
+  // saved, long enough that typing does not send one request per keystroke.
+  const AUTOSAVE_DELAY_MS = 400;
   const queueSave = React.useCallback(
     (next: LocalDetail) => {
       pendingSaveRef.current = next;
@@ -508,7 +563,7 @@ export function ReportDetail({
         saveTimer.current = null;
         const pending = pendingSaveRef.current;
         if (pending && !saveInFlightRef.current) void performSave(pending);
-      }, 800);
+      }, AUTOSAVE_DELAY_MS);
     },
     [performSave]
   );
@@ -530,6 +585,62 @@ export function ReportDetail({
     const pending = pendingSaveRef.current;
     if (pending) await performSave(pending);
   }, [performSave]);
+
+  /**
+   * Send the queued snapshot without waiting, for the moments the editor is
+   * about to stop existing — leaving the page, closing it, or a navigation the
+   * unsaved-changes dialog never sees. Autosave is debounced, so without this
+   * the newest ratings die with the component.
+   */
+  const flushQueuedSaveOnExit = React.useCallback(() => {
+    const pending = pendingSaveRef.current;
+    if (!pending || saveInFlightRef.current) return;
+    pendingSaveRef.current = null;
+    const body = JSON.stringify({
+      title: pending.title,
+      sections: sectionsForPersist(pending.sections),
+      body: sectionsToBody(pending.sections),
+      baseUpdatedAt: baseUpdatedAtRef.current,
+    });
+    void fetch(`/api/v1/reports/${report.id}`, {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      // keepalive survives the unmount; the browser caps such bodies at 64 KiB.
+      ...(body.length < 60_000 ? { keepalive: true } : {}),
+      body,
+    }).catch(() => {});
+  }, [report.id]);
+
+  React.useEffect(() => {
+    return () => {
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      flushQueuedSaveOnExit();
+    };
+  }, [flushQueuedSaveOnExit]);
+
+  // Keep "Saved 5 minutes ago" honest while the page sits open.
+  React.useEffect(() => {
+    const id = setInterval(() => setClockTick((n) => n + 1), 30_000);
+    return () => clearInterval(id);
+  }, []);
+
+  // A tab that is closed or backgrounded can skip React teardown entirely.
+  React.useEffect(() => {
+    const onPageHide = () => flushQueuedSaveOnExit();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushQueuedSaveOnExit();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [flushQueuedSaveOnExit]);
 
   const onChange = React.useCallback(
     (next: LocalDetail) => {
@@ -764,12 +875,6 @@ export function ReportDetail({
 
   usePublishActiveReport(chatMode === "dock" ? activeReportSnapshot : null);
 
-  React.useEffect(() => {
-    return () => {
-      if (saveTimer.current) clearTimeout(saveTimer.current);
-    };
-  }, []);
-
   // beforeunload guard: warn the user if they try to close the tab, refresh,
   // or browser-back to a non-Next URL while there are pending edits the
   // 800ms autosave hasn't drained yet.
@@ -796,6 +901,8 @@ export function ReportDetail({
   const isDirtyRef = React.useRef(isDirty);
   isDirtyRef.current = isDirty;
   React.useEffect(() => {
+    baseUpdatedAtRef.current = report.updatedAt;
+    setLastSavedAt(report.updatedAt);
     if (isDirtyRef.current) return;
     // Keep pending ghost suggestions when the parent refetches after unrelated saves.
     if (detailRef.current.sections.some((s) => s.ghostEdit)) return;
@@ -891,9 +998,11 @@ export function ReportDetail({
     ? SAVING_LABEL
     : isDrafting
       ? "Drafting with assistant…"
-      : isDirty
-        ? DIRTY_LABEL
-        : detail.savedMeta;
+      : saveFailed
+        ? NOT_SAVED_LABEL
+        : isDirty
+          ? DIRTY_LABEL
+          : (savedAgoLabel(lastSavedAt) ?? detail.savedMeta);
 
   /** End-of-term ("major") reports carry the report the customer edits after saving. */
   const isEndOfTerm = report.reportType === "major";
@@ -1010,7 +1119,7 @@ export function ReportDetail({
             dayLabel={periodLabel || detail.dayLabel}
             classroom={detail.classroom}
             savedMeta={savedMeta}
-            savedMetaDirty={isDirty || isDrafting || isSaving}
+            savedMetaDirty={isDirty || isDrafting || isSaving || saveFailed}
             reportsListHref={hideBackLink ? undefined : backToReportsHref}
             isAdmin={isAdmin}
             actionBusy={actionBusy}
@@ -1057,6 +1166,27 @@ export function ReportDetail({
             onDeleteClick={() => setDeleteDialogOpen(true)}
           />
         )}
+        {saveFailed ? (
+          <div className="rd-save-banner" role="alert">
+            <span>Your latest changes are not saved.</span>
+            <div className="rd-save-banner-actions">
+              <button
+                type="button"
+                className="rd-btn rd-btn-secondary"
+                onClick={() => void performSave(pendingSaveRef.current ?? detailRef.current)}
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                className="rd-btn rd-btn-primary"
+                onClick={() => window.location.reload()}
+              >
+                Reload
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div className="rd-workspace">
           <div className="rd-split">
             <div className={viewMode === "editor" ? "rd-pane-wrap" : "rd-pane-wrap rd-pane-hidden"}>

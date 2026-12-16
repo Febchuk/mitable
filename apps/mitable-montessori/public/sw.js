@@ -14,7 +14,7 @@
  * cross-origin requests, which is what enforces this.
  */
 
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL_CACHE = `mitable-shell-${VERSION}`;
 const STATIC_CACHE = `mitable-static-${VERSION}`;
 const SHELL_URLS = ["/", "/app/today", "/manifest.webmanifest", "/offline"];
@@ -48,6 +48,11 @@ self.addEventListener("fetch", (event) => {
 
   // Never intercept API; always go to network.
   if (url.pathname.startsWith("/api/")) return;
+
+  // Next's client router fetches route payloads as `?_rsc=…` GETs. Answering
+  // those from cache hands the router a stale tree — or an HTML document it
+  // cannot parse — so a row tap can start loading and then do nothing.
+  if (url.searchParams.has("_rsc") || req.headers.get("rsc") === "1") return;
 
   // HTML navigations: network-first, fall back to cached shell or /offline.
   if (req.mode === "navigate") {

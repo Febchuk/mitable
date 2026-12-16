@@ -1079,7 +1079,8 @@ function GhostSuggestionBlock({
 /**
  * A contenteditable <p> seeded with `html` once on mount, and re-seeded
  * from props only while it is NOT focused. Commits its current innerHTML
- * via `onCommit` on blur. Pasted content is sanitized to plain text;
+ * on every input and again on blur, so autosave never waits for focus to
+ * leave. Pasted content is sanitized to plain text;
  * Enter inserts a <br>, not a new paragraph block. When `autoFocus` is
  * true, focuses on next render and calls `onAutoFocused` to clear the
  * upstream signal.
@@ -1137,6 +1138,10 @@ function EditableParagraph({
         if (placeholder && !e.currentTarget.textContent?.trim()) {
           e.currentTarget.innerHTML = "";
         }
+      }}
+      onInput={(e) => {
+        const next = (e.currentTarget as HTMLElement).innerHTML;
+        if (next !== html) onCommit(next);
       }}
       onBlur={(e) => {
         const next = (e.currentTarget as HTMLElement).innerHTML;

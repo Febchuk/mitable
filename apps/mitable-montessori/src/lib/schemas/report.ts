@@ -58,6 +58,8 @@ export const UpdateReportRequestSchema = z.object({
     )
     .max(100)
     .optional(),
+  /** The `updated_at` this editor loaded. Used to refuse a stale overwrite. */
+  baseUpdatedAt: z.string().optional(),
 });
 export type UpdateReportRequest = z.infer<typeof UpdateReportRequestSchema>;
 
