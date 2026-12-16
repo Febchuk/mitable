@@ -768,7 +768,7 @@ function TemplateHardcodedField({
         </p>
       )}
       <p className="rd-template-field-hint">
-        {hint ?? "Fixed text from your school&rsquo;s report template — not edited here."}
+        {hint ?? "Fixed text from your school’s report template — not edited here."}
       </p>
     </div>
   );

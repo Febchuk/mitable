@@ -117,7 +117,7 @@ function makeService(overrides: Partial<TermReviewService> = {}): TermReviewServ
         reports: [{ id: "a", updatedAt: "rev-a-0+", status: "draft", studentName: "Child Alpha" }],
       };
     }),
-    publish: vi.fn(async (input) => {
+    publish: vi.fn(async (input: { reports: Array<{ id: string }> }) => {
       calls.push("publish");
       return { outcomes: input.reports.map((row) => ({ id: row.id, ok: true })) };
     }),

@@ -154,7 +154,9 @@ export function PublishDialog({
         aria-labelledby="trs-dialog-title"
         ref={dialogRef}
       >
-        <h2 id="trs-dialog-title">Publish {className}?</h2>
+        <h2 id="trs-dialog-title">
+          {phase === "done" ? `${className}: publishing finished` : `Publish ${className}?`}
+        </h2>
 
         {phase === "checking" ? (
           <p className="trs-dialog-text">Checking what will be sent…</p>

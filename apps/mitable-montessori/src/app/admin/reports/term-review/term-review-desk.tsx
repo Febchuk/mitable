@@ -150,23 +150,30 @@ export function TermReviewDesk({
 
   React.useEffect(() => {
     if (status !== "ready" || !data?.children.length) return;
-    setActiveChild(anchorId(data.children[0].studentId));
-    if (typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const first = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        const id = first?.target.getAttribute("data-child-anchor");
-        if (id) setActiveChild(id);
-      },
-      { rootMargin: "-45% 0px -45% 0px", threshold: 0 }
-    );
-    for (const child of data.children) {
-      const node = document.getElementById(anchorId(child.studentId));
-      if (node) observer.observe(node);
-    }
-    return () => observer.disconnect();
+    const ids = data.children.map((child) => anchorId(child.studentId));
+    // The current child is the last one whose name has scrolled past the upper third.
+    let frame = 0;
+    const track = () => {
+      frame = 0;
+      const line = window.innerHeight / 3;
+      let current = ids[0];
+      for (const id of ids) {
+        const top = document.getElementById(id)?.getBoundingClientRect().top;
+        if (top !== undefined && top <= line) current = id;
+      }
+      setActiveChild(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(track);
+    };
+    track();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [status, data]);
 
   const jumpTo = (id: string) => {
@@ -243,7 +250,7 @@ export function TermReviewDesk({
         subtitle="Edit each child's report here, then publish the class to parents."
       />
 
-      <div className={status === "ready" && data ? "trs-body" : "trs-body trs-body-narrow"}>
+      <div className="trs-body">
         <div className="trs-toolbar">
           <div className="trs-toolbar-fields">
             <FilterSelect
@@ -529,7 +536,6 @@ function ChildReview({
     <section
       className="trs-child"
       id={anchorId(child.studentId)}
-      data-child-anchor={anchorId(child.studentId)}
       aria-label={`${child.studentName} end-of-term report`}
     >
       <header className="trs-child-strip">

@@ -8,6 +8,7 @@ import type { SchoolTerm } from "@/lib/queries/school-terms";
 import type { DeskChangelogEntry, TermReviewService } from "../desk-service";
 import { sectionsToBody } from "../desk-service";
 import { encodeExamGrades, summarizeExamGrades } from "@/lib/reports/exam-grades-payload";
+import { describeReportChanges, summarizeReportChanges } from "@/lib/audit/report-changes";
 import { TermReviewDesk } from "../term-review-desk";
 
 /* Synthetic class used only to look at and click the desk without a database. */
@@ -188,6 +189,15 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** In-memory desk: real UI, real save feedback, nothing written anywhere. */
 function createPreviewService(): TermReviewService {
   let data = initialClass();
+  // Only what is changed in this preview session; there is no made-up history.
+  const log = new Map<string, DeskChangelogEntry[]>();
+  const record = (studentId: string, summary: string | null) => {
+    if (!summary) return;
+    log.set(studentId, [
+      { at: new Date().toISOString(), actor: "You", summary },
+      ...(log.get(studentId) ?? []),
+    ]);
+  };
 
   return {
     async loadClass(classroomId) {
@@ -205,6 +215,16 @@ function createPreviewService(): TermReviewService {
       await wait(450);
       const child = data.children.find((row) => row.report?.id === reportId);
       if (child?.report) {
+        record(
+          child.studentId,
+          describeReportChanges(
+            summarizeReportChanges(
+              child.report.sections ?? [],
+              patch.sections,
+              patch.title !== child.report.title
+            )
+          )
+        );
         child.report = {
           ...child.report,
           title: patch.title,
@@ -236,6 +256,7 @@ function createPreviewService(): TermReviewService {
         comments: input.comments,
         updatedAt: new Date().toISOString(),
       };
+      if (child) record(child.studentId, `Corrected the ${saved.subject} scores`);
       if (child?.grades)
         child.grades = child.grades.map((grade) => (grade.id === saved.id ? saved : grade));
       return saved;
@@ -243,33 +264,25 @@ function createPreviewService(): TermReviewService {
     async saveTermComment(input) {
       await wait(300);
       const child = data.children.find((row) => row.studentId === input.studentId);
-      if (child) child.termComment = input.comment;
+      if (child) {
+        child.termComment = input.comment;
+        record(child.studentId, "Updated the overall comment");
+      }
     },
     async refreshHeader() {
       await wait(600);
       return { updated: 4, skipped: 0 };
     },
     async loadChangelog(input) {
-      await wait(450);
-      const entries: DeskChangelogEntry[] = [
-        {
-          at: "2026-12-16T11:42:00.000Z",
-          actor: "Nadia Bello",
-          summary: "Edited “Teacher's comment”",
-        },
-        {
-          at: "2026-12-16T11:20:00.000Z",
-          actor: "Mikun Adewole",
-          summary: "Corrected the Mathematics scores",
-        },
-        {
-          at: "2026-12-15T16:05:00.000Z",
-          actor: "Mikun Adewole",
-          summary: "Updated the overall comment",
-        },
-        { at: "2026-12-14T08:31:00.000Z", actor: "Nadia Bello", summary: "Retitled the report" },
-      ];
-      return input.reportId.includes("-1") ? entries : entries.slice(0, 2);
+      await wait(300);
+      const entries = log.get(input.studentId) ?? [];
+      // Autosave writes every pause in typing; show one line per sitting, as the real log does.
+      return entries.filter(
+        (entry, index) =>
+          index === 0 ||
+          entry.summary !== entries[index - 1].summary ||
+          entry.actor !== entries[index - 1].actor
+      );
     },
     async preparePublish() {
       await wait(700);
@@ -285,6 +298,9 @@ function createPreviewService(): TermReviewService {
     },
     async publish(input) {
       await wait(900);
+      for (const child of data.children)
+        if (child.report && input.reports.some((row) => row.id === child.report!.id))
+          record(child.studentId, "Published to parents");
       data = {
         ...data,
         children: data.children.map((child) =>
