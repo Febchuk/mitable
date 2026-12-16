@@ -430,7 +430,7 @@ describe("Editor autosave", () => {
       })
     );
     const banner = await screen.findByRole("alert");
-    expect(within(banner).getByText(/changes aren't saved/i)).toBeTruthy();
+    expect(within(banner).getByText(/changes are not saved/i)).toBeTruthy();
     expect(within(banner).getByRole("button", { name: "Reload" })).toBeTruthy();
 
     fireEvent.click(within(banner).getByRole("button", { name: "Try again" }));

@@ -1168,7 +1168,7 @@ export function ReportDetail({
         )}
         {saveFailed ? (
           <div className="rd-save-banner" role="alert">
-            <span>Your latest changes aren't saved.</span>
+            <span>Your latest changes are not saved.</span>
             <div className="rd-save-banner-actions">
               <button
                 type="button"
