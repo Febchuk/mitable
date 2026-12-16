@@ -73,7 +73,6 @@ export async function PATCH(req: Request) {
       student_id: data.student_id,
       classroom_id: data.classroom_id,
       term_id: data.term_id,
-      subject: data.subject,
     },
   });
   return NextResponse.json({

@@ -36,7 +36,7 @@ export async function GET(req: Request) {
 
   const report = await db
     .from("reports")
-    .select("id, student_id, term_id, students!inner(school_id)")
+    .select("id, student_id, classroom_id, term_id, students!inner(school_id)")
     .eq("id", reportId)
     .maybeSingle();
   const schoolId = (report.data as unknown as { students?: { school_id?: string } } | null)
@@ -61,14 +61,22 @@ export async function GET(req: Request) {
       .from("audit_log")
       .select("actor_id, action, metadata, occurred_at")
       .eq("action", "elementary_grade.admin_update")
-      .contains("metadata", { student_id: studentId, term_id: termId })
+      .contains("metadata", {
+        student_id: studentId,
+        classroom_id: report.data.classroom_id,
+        term_id: termId,
+      })
       .order("occurred_at", { ascending: false })
       .limit(MAX_ENTRIES),
     db
       .from("audit_log")
       .select("actor_id, action, metadata, occurred_at")
       .eq("action", "elementary_term_comment.admin_update")
-      .contains("metadata", { student_id: studentId, term_id: termId })
+      .contains("metadata", {
+        student_id: studentId,
+        classroom_id: report.data.classroom_id,
+        term_id: termId,
+      })
       .order("occurred_at", { ascending: false })
       .limit(MAX_ENTRIES),
     db
@@ -78,6 +86,13 @@ export async function GET(req: Request) {
       .order("published_at", { ascending: false })
       .limit(10),
   ]);
+
+  if ([saves, grades, comments, publications].some((query) => query.error)) {
+    return NextResponse.json(
+      { error: "Could not load the changelog. Try again." },
+      { status: 500 }
+    );
+  }
 
   const rows: Entry[] = [];
   const actorIds = new Set<string>();
@@ -92,13 +107,16 @@ export async function GET(req: Request) {
     const fields = (row.metadata?.fields as string[] | undefined) ?? [];
     add(
       row,
-      (row.metadata?.change_summary as string | null | undefined) ??
-        (fields.includes("sections") || fields.includes("title") ? "Saved edits" : null)
+      typeof row.metadata?.change_summary === "string"
+        ? row.metadata.change_summary
+        : row.metadata?.change_summary === undefined &&
+            (fields.includes("sections") || fields.includes("title"))
+          ? "Saved edits"
+          : null
     );
   }
   for (const row of (grades.data ?? []) as AuditRow[]) {
-    const subject = (row.metadata?.subject as string | undefined) ?? "";
-    add(row, subject ? `Corrected the ${subject} scores` : "Corrected grades");
+    add(row, "Updated a subject grade");
   }
   for (const row of (comments.data ?? []) as AuditRow[]) {
     add(row, "Updated the overall comment");

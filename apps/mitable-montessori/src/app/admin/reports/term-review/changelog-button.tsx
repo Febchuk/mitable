@@ -20,27 +20,39 @@ export function ChangelogButton({
   studentId,
   termId,
   service,
+  saveVersion,
 }: {
   reportId: string;
   studentId: string;
   termId: string;
   service: TermReviewService;
+  saveVersion: number;
 }) {
   const [open, setOpen] = React.useState(false);
   const [state, setState] = React.useState<"idle" | "loading" | "ready" | "error">("idle");
   const [entries, setEntries] = React.useState<DeskChangelogEntry[]>([]);
   const [error, setError] = React.useState("");
 
-  const load = React.useCallback(async () => {
+  React.useEffect(() => {
+    if (!open) return;
+    let current = true;
     setState("loading");
-    try {
-      setEntries(await service.loadChangelog({ reportId, studentId, termId }));
-      setState("ready");
-    } catch (e) {
-      setError((e as Error).message);
-      setState("error");
-    }
-  }, [reportId, service, studentId, termId]);
+    void service.loadChangelog({ reportId, studentId, termId }).then(
+      (savedEntries) => {
+        if (!current) return;
+        setEntries(savedEntries);
+        setState("ready");
+      },
+      (e: Error) => {
+        if (!current) return;
+        setError(e.message);
+        setState("error");
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [open, reportId, saveVersion, service, studentId, termId]);
 
   return (
     <div className="trs-changelog">
@@ -48,11 +60,7 @@ export function ChangelogButton({
         type="button"
         className="trs-strip-link"
         aria-expanded={open}
-        onClick={() => {
-          const next = !open;
-          setOpen(next);
-          if (next && state !== "ready") void load();
-        }}
+        onClick={() => setOpen(!open)}
       >
         Changelog
       </button>

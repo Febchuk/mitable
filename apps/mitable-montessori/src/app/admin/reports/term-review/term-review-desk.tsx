@@ -85,9 +85,12 @@ export function TermReviewDesk({
   const [version, setVersion] = React.useState(0);
   const [activeChild, setActiveChild] = React.useState<string | null>(null);
   const [railPinned, setRailPinned] = React.useState(false);
-  const [publishing, setPublishing] = React.useState(false);
+  const [publishing, setPublishing] = React.useState<string[] | null>(null);
   const [busy, setBusy] = React.useState<"download" | "refresh" | null>(null);
   const registry = useCreateSaveRegistry();
+  const showResults =
+    status === "ready" && data?.classroom.id === classroomId && data.term.id === termId;
+  const controlsLocked = status === "loading" || busy !== null || publishing !== null;
 
   const load = React.useCallback(
     async (room: string, term: string) => {
@@ -121,12 +124,23 @@ export function TermReviewDesk({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A class or term change must not drop an edit that is still waiting to save.
-  const switchScope = async (room: string, term: string) => {
-    await registry.flushAll();
-    setData(null);
-    setActiveChild(null);
-    void load(room, term);
+  const selectScope = (room: string, term: string) => {
+    setClassroomId(room);
+    setTermId(term);
+    setStatus(data?.classroom.id === room && data.term.id === term ? "ready" : "idle");
+    setError("");
+  };
+
+  const search = async () => {
+    if (!classroomId || !termId || controlsLocked) return;
+    setStatus("loading");
+    const flushed = await registry.flushAll();
+    if (!flushed.ok && data) {
+      selectScope(data.classroom.id, data.term.id);
+      ToastBus.push({ message: "Save your changes before searching again." });
+      return;
+    }
+    await load(classroomId, termId);
   };
 
   const counts = React.useMemo(() => {
@@ -139,6 +153,14 @@ export function TermReviewDesk({
     };
   }, [data]);
 
+  const reportIds = React.useMemo(
+    () =>
+      (data?.children ?? []).flatMap(({ report }) =>
+        report && report.status !== "sent" ? [report.id] : []
+      ),
+    [data]
+  );
+
   const railItems = React.useMemo(
     () =>
       (data?.children ?? []).map((child) => ({
@@ -149,7 +171,7 @@ export function TermReviewDesk({
   );
 
   React.useEffect(() => {
-    if (status !== "ready" || !data?.children.length) return;
+    if (!showResults || !data?.children.length) return;
     const ids = data.children.map((child) => anchorId(child.studentId));
     // The current child is the last one whose name has scrolled past the upper third.
     let frame = 0;
@@ -174,7 +196,7 @@ export function TermReviewDesk({
       window.removeEventListener("resize", onScroll);
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [status, data]);
+  }, [showResults, data]);
 
   const jumpTo = (id: string) => {
     const node = document.getElementById(id);
@@ -250,50 +272,58 @@ export function TermReviewDesk({
 
       <div className="trs-body">
         <div className="trs-toolbar">
-          <div className="trs-toolbar-fields">
-            <FilterSelect
-              label="Class / team"
-              value={classroomId}
-              onChange={(value) => {
-                setClassroomId(value);
-                void switchScope(value, termId);
-              }}
-              options={[
-                { value: "", label: "Choose a class" },
-                ...classrooms.map((room) => ({ value: room.id, label: room.name })),
-              ]}
-            />
-            <FilterSelect
-              label="Term"
-              value={termId}
-              onChange={(value) => {
-                setTermId(value);
-                void switchScope(classroomId, value);
-              }}
-              options={terms.map((term) => ({
-                value: term.id,
-                label: term.session ? `${term.name} · ${term.session}` : term.name,
-              }))}
-            />
-            {railItems.length > 1 ? (
-              <label className="trs-jump">
-                <span>Jump to</span>
-                <select
-                  value={activeChild ?? ""}
-                  aria-label="Jump to a child"
-                  onChange={(event) => jumpTo(event.target.value)}
-                >
-                  {railItems.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-          </div>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void search();
+            }}
+          >
+            <fieldset className="trs-toolbar-fields" disabled={controlsLocked}>
+              <FilterSelect
+                label="Class / team"
+                value={classroomId}
+                onChange={(value) => selectScope(value, termId)}
+                options={[
+                  { value: "", label: "Choose a class" },
+                  ...classrooms.map((room) => ({ value: room.id, label: room.name })),
+                ]}
+              />
+              <FilterSelect
+                label="Term"
+                value={termId}
+                onChange={(value) => selectScope(classroomId, value)}
+                options={terms.map((term) => ({
+                  value: term.id,
+                  label: term.session ? `${term.name} · ${term.session}` : term.name,
+                }))}
+              />
+              <button
+                type="submit"
+                className="trs-btn trs-btn-search"
+                disabled={!classroomId || !termId}
+              >
+                {status === "loading" ? "Searching…" : "Search"}
+              </button>
+              {showResults && railItems.length > 1 ? (
+                <label className="trs-jump">
+                  <span>Jump to</span>
+                  <select
+                    value={activeChild ?? ""}
+                    aria-label="Jump to a child"
+                    onChange={(event) => jumpTo(event.target.value)}
+                  >
+                    {railItems.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </fieldset>
+          </form>
           <div className="trs-toolbar-actions">
-            {data && status === "ready" ? (
+            {showResults ? (
               <button
                 type="button"
                 className="trs-strip-link trs-refresh"
@@ -306,7 +336,7 @@ export function TermReviewDesk({
             <button
               type="button"
               className="trs-btn"
-              disabled={!data || busy !== null || status === "loading"}
+              disabled={!showResults || controlsLocked}
               onClick={() => void download()}
             >
               {busy === "download" ? "Preparing…" : "Download reports"}
@@ -314,9 +344,9 @@ export function TermReviewDesk({
             <button
               type="button"
               className="trs-btn trs-btn-publish"
-              disabled={!data || status !== "ready" || counts.needReview === 0}
-              title={counts.needReview === 0 && data ? "Nothing left to publish" : undefined}
-              onClick={() => setPublishing(true)}
+              disabled={!showResults || controlsLocked || counts.needReview === 0}
+              title={counts.needReview === 0 && showResults ? "Nothing left to publish" : undefined}
+              onClick={() => setPublishing(reportIds)}
             >
               Publish
             </button>
@@ -329,7 +359,7 @@ export function TermReviewDesk({
           </p>
         ) : null}
 
-        {data && status !== "loading" ? (
+        {showResults ? (
           <div className="trs-counts-row">
             <p
               className="trs-counts"
@@ -351,12 +381,12 @@ export function TermReviewDesk({
           </div>
         ) : null}
 
-        {status === "idle" ? (
-          <p className="trs-empty">Choose a class and term to review its end-of-term reports.</p>
+        {status === "idle" && terms.length > 0 ? (
+          <p className="trs-empty">Choose a class and term, then search for reports.</p>
         ) : null}
 
         {status === "loading" ? (
-          <div className="trs-loading" role="status" aria-live="polite" aria-busy="true">
+          <div className="trs-loading" role="status">
             <span className="trs-spinner" aria-hidden="true" />
             <p>Loading class reports. This can take up to a minute.</p>
           </div>
@@ -365,38 +395,34 @@ export function TermReviewDesk({
         {status === "error" ? (
           <div className="trs-failed" role="alert">
             <p>{error || "Could not load this class."}</p>
-            <button
-              type="button"
-              className="trs-btn"
-              onClick={() => void load(classroomId, termId)}
-            >
+            <button type="button" className="trs-btn" onClick={() => void search()}>
               Try again
             </button>
           </div>
         ) : null}
 
-        {status === "ready" && data && data.children.length === 0 ? (
+        {showResults && data.children.length === 0 ? (
           <p className="trs-empty">This class has no children enrolled.</p>
         ) : null}
       </div>
 
-      {status === "loading" ? null : (
+      {data ? (
         <DeskSaveRegistryContext.Provider value={registry}>
-          <div className="trs-reports">
-            {(data?.children ?? []).map((child) => (
+          <div className="trs-reports" hidden={!showResults}>
+            {data.children.map((child) => (
               <ChildReview
                 key={`${child.studentId}-${child.report?.id ?? "none"}-${version}`}
                 child={child}
-                data={data!}
+                data={data}
                 schoolName={schoolName}
                 service={service}
               />
             ))}
           </div>
         </DeskSaveRegistryContext.Provider>
-      )}
+      ) : null}
 
-      {status === "ready" && data ? (
+      {showResults ? (
         <SectionRail
           items={railItems}
           activeId={activeChild}
@@ -406,14 +432,15 @@ export function TermReviewDesk({
         />
       ) : null}
 
-      {data ? (
+      {data && publishing ? (
         <PublishDialog
-          open={publishing}
-          onClose={() => setPublishing(false)}
+          open
+          onClose={() => setPublishing(null)}
           classroomId={data.classroom.id}
           termId={data.term.id}
           className={data.classroom.name}
           missingReports={counts.missing}
+          reportIds={publishing}
           previewOnly={previewOnly}
           service={service}
           flushAll={registry.flushAll}
@@ -449,10 +476,12 @@ function ChildReview({
   const [detail, setDetail] = React.useState<PaneDetail | null>(() =>
     report ? toPaneDetail(report) : null
   );
+  const [saveVersion, recordSave] = React.useReducer((value: number) => value + 1, 0);
   const autosave = useReportAutosave({
     reportId: report?.id ?? "",
     updatedAt: report?.updatedAt,
     save: service.saveReport,
+    onSaved: recordSave,
     enabled: editable,
   });
   const registry = React.useContext(DeskSaveRegistryContext);
@@ -480,6 +509,7 @@ function ChildReview({
   // the refreshed results snapshot in after a scores edit lands.
   const refreshGrades = React.useCallback(async () => {
     if (!report) return;
+    recordSave();
     try {
       const fresh = await service.loadReport(report.id);
       const meta = (fresh.templateSectionMeta ?? {}) as SectionMeta;
@@ -578,6 +608,7 @@ function ChildReview({
               studentId={child.studentId}
               termId={data.term.id}
               service={service}
+              saveVersion={saveVersion}
             />
           ) : null}
         </div>

@@ -10,7 +10,7 @@ import { reportAiScoringEnabled } from "@/lib/feature-flags";
 import { directorComments } from "@/lib/reports/director-comment";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import { fieldPayloadToReadableText } from "@/lib/reports/template-field-payload";
-import { describeReportChanges, summarizeReportChanges } from "@/lib/audit/report-changes";
+import { describeAuditedReportChanges, summarizeReportChanges } from "@/lib/audit/report-changes";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const auth = await requireUser();
@@ -181,7 +181,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   const changeSummary =
     parsed.data.sections !== undefined || parsed.data.title !== undefined
-      ? describeReportChanges(
+      ? describeAuditedReportChanges(
           summarizeReportChanges(
             savedSections,
             parsed.data.sections ?? savedSections,

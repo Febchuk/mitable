@@ -50,6 +50,27 @@ export function describeReportChanges(changes: ReportChangeSet): string | null {
   return parts.length ? parts.join(". ") : null;
 }
 
+const AUDIT_SECTION_LABELS = [
+  "Attendance",
+  "Director's comment",
+  "Teacher's comment",
+  "Exam grades",
+  "Skills report",
+];
+
+export function describeAuditedReportChanges(changes: ReportChangeSet): string | null {
+  const safeLabels = (headings: string[]) => {
+    const labels = AUDIT_SECTION_LABELS.filter((label) => headings.includes(label));
+    return headings.length > labels.length ? [...labels, "report sections"] : labels;
+  };
+  return describeReportChanges({
+    title: changes.title,
+    added: safeLabels(changes.added),
+    edited: safeLabels(changes.edited),
+    removed: safeLabels(changes.removed),
+  });
+}
+
 function list(values: string[]) {
   const quoted = values.map((value) => `“${value}”`);
   if (quoted.length === 1) return quoted[0];

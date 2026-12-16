@@ -21,6 +21,7 @@ export function reportMemoryDb(tables: Record<string, Row[]>) {
       if (operation === "insert") {
         upserted = (Array.isArray(payload) ? payload : [payload]).map((item) => ({
           id: crypto.randomUUID(),
+          ...(table === "audit_log" ? { occurred_at: new Date().toISOString() } : {}),
           ...item,
         }));
         rows.push(...upserted);
@@ -59,6 +60,13 @@ export function reportMemoryDb(tables: Record<string, Row[]>) {
       returns: async () => execute(),
       eq: (key: string, expected: unknown) => {
         filters.push((row) => value(row, key) === expected);
+        return q;
+      },
+      contains: (key: string, expected: Row) => {
+        filters.push((row) => {
+          const actual = value(row, key) as Row | null;
+          return actual != null && Object.entries(expected).every(([key, v]) => actual[key] === v);
+        });
         return q;
       },
       is: (key: string, expected: unknown) => {

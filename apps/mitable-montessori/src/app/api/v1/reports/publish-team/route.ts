@@ -62,7 +62,6 @@ async function loadScope(
     .eq("classroom_id", classroomId)
     .eq("term_id", termId)
     .eq("report_type", "major")
-    .in("status", [...UNSENT_STATUSES])
     .eq("students.school_id", user.schoolId);
   if (result.error) throw new Error("Could not load unpublished reports");
   // One report per child: the most recently edited one, as on the review desk.
@@ -72,7 +71,10 @@ async function loadScope(
     if (!seen || String(row.updated_at) > String(seen.updated_at))
       latest.set(row.student_id as string, row);
   }
-  return { db, classroom: classroom.data, term: term.data, reports: [...latest.values()] };
+  const reports = [...latest.values()].filter((row) =>
+    (UNSENT_STATUSES as readonly string[]).includes(row.status)
+  );
+  return { db, classroom: classroom.data, term: term.data, reports };
 }
 
 export async function GET(req: Request) {

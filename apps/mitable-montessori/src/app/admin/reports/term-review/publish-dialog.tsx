@@ -24,6 +24,7 @@ export function PublishDialog({
   termId,
   className,
   missingReports,
+  reportIds,
   previewOnly,
   service,
   flushAll,
@@ -35,6 +36,7 @@ export function PublishDialog({
   termId: string;
   className: string;
   missingReports: number;
+  reportIds: string[];
   previewOnly: boolean;
   service: TermReviewService;
   flushAll: () => Promise<{ ok: boolean; failed: string[] }>;
@@ -58,13 +60,18 @@ export function PublishDialog({
       return;
     }
     try {
-      setPreview(await service.preparePublish(classroomId, termId));
+      const next = await service.preparePublish(classroomId, termId);
+      const ids = new Set(next.reports.map((report) => report.id));
+      if (ids.size !== reportIds.length || reportIds.some((id) => !ids.has(id))) {
+        throw new Error("The reports have changed. Search again before publishing.");
+      }
+      setPreview(next);
       setPhase("ready");
     } catch (e) {
       setPhase("error");
       setMessage((e as Error).message);
     }
-  }, [classroomId, flushAll, service, termId]);
+  }, [classroomId, flushAll, reportIds, service, termId]);
 
   React.useEffect(() => {
     if (!open) return;

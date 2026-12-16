@@ -22,6 +22,10 @@
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-end;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .trs-toolbar-actions {
@@ -53,6 +57,24 @@
 .trs-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.trs-toolbar-fields:disabled .trs-btn-search {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.trs-btn-search {
+  min-height: 42px;
+  padding-inline: 18px;
+  border-color: var(--color-ink-secondary);
+  background: var(--color-ink-secondary);
+  color: white;
+}
+
+.trs-btn-search:hover:not(:disabled) {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
 }
 
 .trs-btn-primary {
@@ -768,13 +790,4 @@
 
 .trs-page-pinned .trs-reports {
   padding-right: 220px;
-}
-
-.trs-preview-banner {
-  margin: 0;
-  padding: 8px 24px;
-  background: var(--color-butter-soft);
-  color: var(--color-butter-deep);
-  font-size: 12.5px;
-  font-weight: 600;
 }

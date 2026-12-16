@@ -20,11 +20,13 @@ export function useReportAutosave({
   reportId,
   updatedAt,
   save,
+  onSaved,
   enabled = true,
 }: {
   reportId: string;
   updatedAt?: string;
   save: TermReviewService["saveReport"];
+  onSaved: () => void;
   enabled?: boolean;
 }) {
   const [state, setState] = React.useState<DeskSaveState>("saved");
@@ -50,6 +52,7 @@ export function useReportAutosave({
         failed.current = null;
         setError("");
         settle(pending.current ? "pending" : "saved");
+        onSaved();
         return true;
       } catch (e) {
         if (!pending.current) pending.current = patch;
@@ -62,7 +65,7 @@ export function useReportAutosave({
     });
     chain.current = run.catch(() => false);
     return run;
-  }, [reportId, save, settle]);
+  }, [onSaved, reportId, save, settle]);
 
   const change = React.useCallback(
     (patch: DeskReportPatch) => {

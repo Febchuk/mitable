@@ -126,13 +126,16 @@ function makeService(overrides: Partial<TermReviewService> = {}): TermReviewServ
   } as TermReviewService;
 }
 
-function renderDesk() {
+function renderDesk(initialClassroomId = ROOM) {
   return render(
     <TermReviewDesk
-      classrooms={[{ id: ROOM, name: "Red Team" }]}
-      terms={[TERM]}
+      classrooms={[
+        { id: ROOM, name: "Red Team" },
+        { id: "blue", name: "Blue Team" },
+      ]}
+      terms={[TERM, { ...TERM, id: "term-2", name: "Term II" }]}
       schoolName={null}
-      initialClassroomId={ROOM}
+      initialClassroomId={initialClassroomId}
       initialTermId={TERM.id}
       previewOnly={false}
       service={service}
@@ -166,6 +169,42 @@ afterEach(() => {
 });
 
 describe("review desk", () => {
+  it("searches only after submitting the class and term, and lets the admin search again", async () => {
+    const loadClass = vi.fn(async (classroomId: string, termId: string) => {
+      const data = classData();
+      if (classroomId === ROOM) return data;
+      return {
+        ...data,
+        classroom: { ...data.classroom, name: "Blue Team", id: classroomId },
+        term: { ...data.term, id: termId },
+        children: [],
+      };
+    });
+    service = makeService({ loadClass });
+    renderDesk("");
+
+    const classField = screen.getByLabelText("Class / team");
+    const termField = screen.getByLabelText("Term");
+    const search = screen.getByRole<HTMLButtonElement>("button", { name: "Search" });
+    expect(search.disabled).toBe(true);
+    fireEvent.change(classField, { target: { value: ROOM } });
+    fireEvent.change(termField, { target: { value: TERM.id } });
+    expect(loadClass).not.toHaveBeenCalled();
+    fireEvent.click(search);
+    expect(screen.getByRole("status").textContent).toContain("This can take up to a minute");
+    await screen.findByRole("heading", { name: "Child Alpha" });
+    expect(loadClass).toHaveBeenCalledTimes(1);
+    expect(loadClass).toHaveBeenCalledWith(ROOM, TERM.id);
+
+    fireEvent.change(classField, { target: { value: "blue" } });
+    fireEvent.change(termField, { target: { value: "term-2" } });
+    expect(loadClass).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("heading", { name: "Child Alpha" })).toBeNull();
+    fireEvent.click(search);
+    expect(await screen.findByText("This class has no children enrolled.")).toBeTruthy();
+    expect(loadClass).toHaveBeenLastCalledWith("blue", "term-2");
+  });
+
   it("says it is loading, then shows only the four counts", async () => {
     let release!: () => void;
     service = makeService({
@@ -238,6 +277,31 @@ describe("review desk", () => {
     expect((within(beta).getByLabelText("Report title") as HTMLInputElement).readOnly).toBe(true);
     expect(within(beta).queryByLabelText("Director's comment")?.tagName).not.toBe("TEXTAREA");
     expect(within(beta).queryByRole("button", { name: /Add section/ })).toBeNull();
+  });
+
+  it("refreshes an open changelog after a save, not when typing begins", async () => {
+    const entry = {
+      at: "2026-12-16T12:00:00Z",
+      actor: "Review Admin",
+      summary: "Edited the Director's comment",
+    };
+    let saved = false;
+    const loadChangelog = vi.fn(async () => (saved ? [entry] : []));
+    service = makeService({
+      loadChangelog,
+      saveReport: vi.fn(async () => {
+        saved = true;
+        return { updatedAt: "rev-a-1" };
+      }),
+    });
+    renderDesk();
+    await screen.findByRole("heading", { name: "Child Alpha" });
+    fireEvent.click(within(alpha()).getByRole("button", { name: "Changelog" }));
+    await within(alpha()).findByText(/No saved changes yet/);
+    typeDirector("Saved in the report");
+    expect(loadChangelog).toHaveBeenCalledTimes(1);
+    expect(await within(alpha()).findByText(entry.summary)).toBeTruthy();
+    expect(loadChangelog).toHaveBeenCalledTimes(2);
   });
 
   it("saves a pending edit before downloading", async () => {
