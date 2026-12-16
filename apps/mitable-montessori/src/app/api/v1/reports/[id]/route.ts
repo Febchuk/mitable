@@ -10,6 +10,7 @@ import { reportAiScoringEnabled } from "@/lib/feature-flags";
 import { directorComments } from "@/lib/reports/director-comment";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import { fieldPayloadToReadableText } from "@/lib/reports/template-field-payload";
+import { describeReportChanges, summarizeReportChanges } from "@/lib/audit/report-changes";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const auth = await requireUser();
@@ -46,7 +47,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const { data: existing } = await supabase
     .from("reports")
     .select(
-      "id, status, report_type, updated_at, classroom_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
+      "id, status, report_type, updated_at, title, classroom_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -178,6 +179,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     });
   }
 
+  const changeSummary =
+    parsed.data.sections !== undefined || parsed.data.title !== undefined
+      ? describeReportChanges(
+          summarizeReportChanges(
+            savedSections,
+            parsed.data.sections ?? savedSections,
+            parsed.data.title !== undefined &&
+              parsed.data.title !== (existing as unknown as { title?: string }).title
+          )
+        )
+      : null;
   await auditLog({
     actor_id: auth.user.userId,
     actor_role: auth.user.role,
@@ -187,6 +199,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     metadata: {
       fields: Object.keys(parsed.data),
       reverted_from_review: revertedFromReview,
+      change_summary: changeSummary,
     },
   });
 

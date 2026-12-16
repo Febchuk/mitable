@@ -54,7 +54,7 @@ export async function PATCH(req: Request) {
     .eq("school_id", auth.user.schoolId)
     .eq("updated_at", input.expectedUpdatedAt)
     .select(
-      "id, subject, assessment_name, percentage, ca_score, class_participation_score, afl_score, comments, updated_at"
+      "id, student_id, classroom_id, term_id, subject, assessment_name, percentage, ca_score, class_participation_score, afl_score, comments, updated_at"
     )
     .maybeSingle();
   if (error) return NextResponse.json({ error: "Could not save the grade" }, { status: 500 });
@@ -69,6 +69,12 @@ export async function PATCH(req: Request) {
     action: "elementary_grade.admin_update",
     target_table: "elementary_exam_grades",
     target_id: data.id as string,
+    metadata: {
+      student_id: data.student_id,
+      classroom_id: data.classroom_id,
+      term_id: data.term_id,
+      subject: data.subject,
+    },
   });
   return NextResponse.json({
     grade: {
@@ -143,7 +149,11 @@ export async function PUT(req: Request) {
     actor_role: auth.user.role,
     action: "elementary_term_comment.admin_update",
     target_table: "elementary_term_grade_comments",
-    metadata: { classroom_id: input.classroomId, term_id: input.termId },
+    metadata: {
+      classroom_id: input.classroomId,
+      term_id: input.termId,
+      student_id: input.studentId,
+    },
   });
   return NextResponse.json({ ok: true, comment });
 }

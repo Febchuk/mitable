@@ -2,61 +2,30 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FilterSelect, PageHeader, cardStyle } from "@/components/montessori/page-header";
+import { Check, Loader2 } from "lucide-react";
+import { FilterSelect, PageHeader } from "@/components/montessori/page-header";
 import { ToastBus } from "@/components/montessori/primitives";
 import { ReportPane } from "@/components/montessori/report-detail/report-pane";
 import type { ReportDetail as PaneDetail } from "@/components/montessori/data";
 import "@/components/montessori/report-detail/report-detail.css";
+import "./term-review.css";
 import { formatReportDate } from "@/lib/pdf/report-template";
 import type { ReportDetail } from "@/lib/queries/reports";
 import { defaultSchoolTermId, type SchoolTerm } from "@/lib/queries/school-terms";
 import type { SectionMeta } from "@/lib/report-templates/sections";
-import { fieldPayloadToReadableText } from "@/lib/reports/template-field-payload";
-import type { TermReviewChild, TermReviewClass, TermReviewGrade } from "@/lib/reports/term-review";
-
-const STATUS_TEXT: Record<string, string> = {
-  draft: "Draft",
-  changes_requested: "Sent back to teacher",
-  submitted_for_review: "Submitted for review",
-  in_review: "In review",
-  approved: "Approved",
-  sent: "Published",
-};
-
-const button: React.CSSProperties = {
-  padding: "9px 14px",
-  borderRadius: 8,
-  border: "1px solid var(--color-border)",
-  background: "var(--color-surface)",
-  color: "var(--color-ink)",
-  fontWeight: 600,
-  fontSize: 13,
-  cursor: "pointer",
-  textDecoration: "none",
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-};
-const primary: React.CSSProperties = {
-  ...button,
-  background: "var(--color-terracotta)",
-  borderColor: "var(--color-terracotta)",
-  color: "white",
-};
-const muted: React.CSSProperties = { color: "var(--color-ink-muted)" };
-
-function sectionsToBody(sections: PaneDetail["sections"]): string {
-  return sections
-    .map((s) => {
-      const body = s.paragraphs
-        .map((p) => fieldPayloadToReadableText(p.html))
-        .filter(Boolean)
-        .join("\n\n");
-      return `${s.heading ? `# ${s.heading}\n\n` : ""}${body}`;
-    })
-    .filter((block) => block.trim())
-    .join("\n\n");
-}
+import type { TermReviewChild, TermReviewClass } from "@/lib/reports/term-review";
+import { ChangelogButton } from "./changelog-button";
+import {
+  httpTermReviewService,
+  sectionsToBody,
+  type DeskReportPatch,
+  type TermReviewService,
+} from "./desk-service";
+import { InlineGrades } from "./inline-grades";
+import { PublishDialog } from "./publish-dialog";
+import { DeskSaveRegistryContext, useCreateSaveRegistry } from "./save-registry";
+import { SectionRail } from "./section-rail";
+import { useReportAutosave } from "./use-report-autosave";
 
 function toPaneDetail(report: ReportDetail): PaneDetail {
   return {
@@ -80,6 +49,15 @@ function periodLabel(report: ReportDetail): string | null {
   return null;
 }
 
+const anchorId = (studentId: string) => `trs-child-${studentId}`;
+
+function shortDate(iso: string) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
 /* ------------------------------------------------------------------ */
 
 export function TermReviewDesk({
@@ -89,6 +67,7 @@ export function TermReviewDesk({
   initialClassroomId,
   initialTermId,
   previewOnly,
+  service = httpTermReviewService,
 }: {
   classrooms: Array<{ id: string; name: string }>;
   terms: SchoolTerm[];
@@ -96,144 +75,351 @@ export function TermReviewDesk({
   initialClassroomId: string;
   initialTermId: string;
   previewOnly: boolean;
+  service?: TermReviewService;
 }) {
   const [classroomId, setClassroomId] = React.useState(initialClassroomId);
   const [termId, setTermId] = React.useState(initialTermId || defaultSchoolTermId(terms) || "");
   const [data, setData] = React.useState<TermReviewClass | null>(null);
-  const [loading, setLoading] = React.useState(false);
+  const [status, setStatus] = React.useState<"idle" | "loading" | "ready" | "error">("idle");
   const [error, setError] = React.useState("");
   const [version, setVersion] = React.useState(0);
+  const [activeChild, setActiveChild] = React.useState<string | null>(null);
+  const [railPinned, setRailPinned] = React.useState(false);
+  const [publishing, setPublishing] = React.useState(false);
+  const [busy, setBusy] = React.useState<"download" | "refresh" | null>(null);
+  const registry = useCreateSaveRegistry();
 
-  const load = React.useCallback(async () => {
-    if (!classroomId || !termId) return;
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/admin/term-review?${new URLSearchParams({ classroomId, termId })}`,
-        { cache: "no-store" }
-      );
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not load this class");
-      setData(result);
-      setVersion((v) => v + 1);
-      const url = new URL(window.location.href);
-      url.searchParams.set("classroomId", classroomId);
-      url.searchParams.set("termId", termId);
-      window.history.replaceState(null, "", url);
-    } catch (e) {
-      setData(null);
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [classroomId, termId]);
+  const load = React.useCallback(
+    async (room: string, term: string) => {
+      if (!room || !term) {
+        setStatus("idle");
+        return;
+      }
+      setStatus("loading");
+      setError("");
+      try {
+        const loaded = await service.loadClass(room, term);
+        setData(loaded);
+        setVersion((value) => value + 1);
+        setStatus("ready");
+        const url = new URL(window.location.href);
+        url.searchParams.set("classroomId", room);
+        url.searchParams.set("termId", term);
+        window.history.replaceState(null, "", url);
+      } catch (e) {
+        setData(null);
+        setError((e as Error).message);
+        setStatus("error");
+      }
+    },
+    [service]
+  );
 
   React.useEffect(() => {
-    if (initialClassroomId && (initialTermId || termId)) void load();
+    if (initialClassroomId && (initialTermId || termId)) void load(initialClassroomId, termId);
     // Only auto-load a class named in the link.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A class or term change must not drop an edit that is still waiting to save.
+  const switchScope = async (room: string, term: string) => {
+    await registry.flushAll();
+    setData(null);
+    setActiveChild(null);
+    void load(room, term);
+  };
 
   const counts = React.useMemo(() => {
     const children = data?.children ?? [];
     return {
       total: children.length,
-      missing: children.filter((c) => !c.report).length,
-      published: children.filter((c) => c.report?.status === "sent").length,
-      toPublish: children.filter((c) => c.report && c.report.status !== "sent").length,
+      needReview: children.filter((child) => child.report && child.report.status !== "sent").length,
+      published: children.filter((child) => child.report?.status === "sent").length,
+      missing: children.filter((child) => !child.report).length,
     };
   }, [data]);
 
-  const downloadHref = (publishedOnly: boolean) =>
-    `/api/admin/term-review/download?${new URLSearchParams({
-      classroomId,
-      termId,
-      ...(publishedOnly ? { published: "1" } : {}),
-    })}`;
+  const railItems = React.useMemo(
+    () =>
+      (data?.children ?? []).map((child) => ({
+        id: anchorId(child.studentId),
+        name: child.studentName || "Child",
+      })),
+    [data]
+  );
+
+  React.useEffect(() => {
+    if (status !== "ready" || !data?.children.length) return;
+    setActiveChild(anchorId(data.children[0].studentId));
+    if (typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const first = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        const id = first?.target.getAttribute("data-child-anchor");
+        if (id) setActiveChild(id);
+      },
+      { rootMargin: "-45% 0px -45% 0px", threshold: 0 }
+    );
+    for (const child of data.children) {
+      const node = document.getElementById(anchorId(child.studentId));
+      if (node) observer.observe(node);
+    }
+    return () => observer.disconnect();
+  }, [status, data]);
+
+  const jumpTo = (id: string) => {
+    const node = document.getElementById(id);
+    if (!node) return;
+    setActiveChild(id);
+    node.scrollIntoView({ behavior: "smooth", block: "start" });
+    const heading = node.querySelector<HTMLElement>("h2");
+    heading?.focus({ preventScroll: true });
+  };
+
+  const download = async () => {
+    if (!data) return;
+    setBusy("download");
+    const flushed = await registry.flushAll();
+    if (!flushed.ok) {
+      ToastBus.push({
+        message: `Not downloaded: ${flushed.failed.join(", ")} still has unsaved edits.`,
+      });
+      setBusy(null);
+      return;
+    }
+    try {
+      const response = await fetch(service.downloadUrl(data.classroom.id, data.term.id), {
+        cache: "no-store",
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error((result as { error?: string }).error || "Could not prepare the download.");
+      }
+      const name =
+        /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ??
+        "reports.zip";
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch (e) {
+      ToastBus.push({ message: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const refreshHeader = async () => {
+    if (!data) return;
+    setBusy("refresh");
+    const flushed = await registry.flushAll();
+    try {
+      if (!flushed.ok) throw new Error("Save the open report before refreshing it.");
+      const result = await service.refreshHeader(data.classroom.id, data.term.id);
+      ToastBus.push({
+        message: `Updated ${result.updated} report${result.updated === 1 ? "" : "s"}${
+          result.skipped ? `. ${result.skipped} changed meanwhile; try again.` : "."
+        }`,
+      });
+      await load(data.classroom.id, data.term.id);
+    } catch (e) {
+      ToastBus.push({ message: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const missingSetup = data ? !data.term.session || !data.term.schoolDays : false;
 
   return (
-    <div>
+    <div className={railPinned ? "trs-page trs-page-pinned" : "trs-page"}>
       <PageHeader
         overline={<Link href="/admin/reports">← Reports</Link>}
         title="End-of-term review"
-        subtitle="Pick a class and term to see every child's end-of-term report, one after another. Edit anything (titles, comments, specials, grades), then publish the whole class to parents at the bottom."
+        subtitle="Edit each child's report here, then publish the class to parents."
       />
-      <div style={{ padding: 24, maxWidth: 980, margin: "0 auto" }}>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "end" }}>
-          <FilterSelect
-            label="Class / team"
-            value={classroomId}
-            onChange={(value) => {
-              setClassroomId(value);
-              setData(null);
-            }}
-            options={[
-              { value: "", label: "Choose a class" },
-              ...classrooms.map((room) => ({ value: room.id, label: room.name })),
-            ]}
-          />
-          <FilterSelect
-            label="Term"
-            value={termId}
-            onChange={(value) => {
-              setTermId(value);
-              setData(null);
-            }}
-            options={terms.map((term) => ({
-              value: term.id,
-              label: term.session ? `${term.name} · ${term.session}` : term.name,
-            }))}
-          />
-          <button
-            type="button"
-            style={primary}
-            disabled={!classroomId || !termId || loading}
-            onClick={() => void load()}
-          >
-            {loading ? "Loading…" : "Open class"}
-          </button>
+
+      <div className={status === "ready" && data ? "trs-body" : "trs-body trs-body-narrow"}>
+        <div className="trs-toolbar">
+          <div className="trs-toolbar-fields">
+            <FilterSelect
+              label="Class / team"
+              value={classroomId}
+              onChange={(value) => {
+                setClassroomId(value);
+                void switchScope(value, termId);
+              }}
+              options={[
+                { value: "", label: "Choose a class" },
+                ...classrooms.map((room) => ({ value: room.id, label: room.name })),
+              ]}
+            />
+            <FilterSelect
+              label="Term"
+              value={termId}
+              onChange={(value) => {
+                setTermId(value);
+                void switchScope(classroomId, value);
+              }}
+              options={terms.map((term) => ({
+                value: term.id,
+                label: term.session ? `${term.name} · ${term.session}` : term.name,
+              }))}
+            />
+            {railItems.length > 1 ? (
+              <label className="trs-jump">
+                <span>Jump to</span>
+                <select
+                  value={activeChild ?? ""}
+                  aria-label="Jump to a child"
+                  onChange={(event) => jumpTo(event.target.value)}
+                >
+                  {railItems.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+          <div className="trs-toolbar-actions">
+            <button
+              type="button"
+              className="trs-btn"
+              disabled={!data || busy !== null || status === "loading"}
+              onClick={() => void download()}
+            >
+              {busy === "download" ? "Preparing…" : "Download reports"}
+            </button>
+            <button
+              type="button"
+              className="trs-btn trs-btn-publish"
+              disabled={!data || status !== "ready" || counts.needReview === 0}
+              title={counts.needReview === 0 && data ? "Nothing left to publish" : undefined}
+              onClick={() => setPublishing(true)}
+            >
+              Publish
+            </button>
+          </div>
         </div>
+
         {terms.length === 0 ? (
-          <p style={{ marginTop: 16 }}>
+          <p className="trs-note">
             No terms yet. <Link href="/admin/terms">Add a term</Link> first.
           </p>
         ) : null}
-        {error ? (
-          <p role="alert" style={{ marginTop: 16, color: "var(--color-terracotta)" }}>
-            {error}
-          </p>
+
+        {data && status !== "loading" ? (
+          <div className="trs-counts-row">
+            <p
+              className="trs-counts"
+              aria-label={`${data.classroom.name}, ${data.term.reportTitle}`}
+            >
+              <span className="trs-count">
+                <strong>{counts.total}</strong> {counts.total === 1 ? "student" : "students"}
+              </span>
+              <span className="trs-count trs-count-needs">
+                <strong>{counts.needReview}</strong> need review
+              </span>
+              <span className="trs-count">
+                <strong>{counts.published}</strong> published
+              </span>
+              <span className="trs-count">
+                <strong>{counts.missing}</strong> no report
+              </span>
+            </p>
+            <div className="trs-counts-side">
+              {missingSetup ? (
+                <p className="trs-note trs-note-warn">
+                  Set the session and school days under <Link href="/admin/terms">Terms</Link>{" "}
+                  before publishing.
+                </p>
+              ) : null}
+              <button
+                type="button"
+                className="trs-strip-link"
+                disabled={busy !== null}
+                title="Rewrite each unpublished report's heading and attendance from the term settings"
+                onClick={() => void refreshHeader()}
+              >
+                {busy === "refresh" ? "Refreshing…" : "Refresh titles and attendance"}
+              </button>
+            </div>
+          </div>
         ) : null}
 
-        {data ? (
-          <ClassToolbar
-            data={data}
-            counts={counts}
-            downloadHref={downloadHref}
-            onRefreshed={() => void load()}
-          />
+        {status === "idle" ? (
+          <p className="trs-empty">Choose a class and term to review its end-of-term reports.</p>
+        ) : null}
+
+        {status === "loading" ? (
+          <div className="trs-loading" role="status" aria-live="polite" aria-busy="true">
+            <span className="trs-spinner" aria-hidden="true" />
+            <p>Loading class reports. This can take up to a minute.</p>
+          </div>
+        ) : null}
+
+        {status === "error" ? (
+          <div className="trs-failed" role="alert">
+            <p>{error || "Could not load this class."}</p>
+            <button
+              type="button"
+              className="trs-btn"
+              onClick={() => void load(classroomId, termId)}
+            >
+              Try again
+            </button>
+          </div>
+        ) : null}
+
+        {status === "ready" && data && data.children.length === 0 ? (
+          <p className="trs-empty">This class has no children enrolled.</p>
         ) : null}
       </div>
 
-      {data
-        ? data.children.map((child) => (
-            <ChildReview
-              key={`${child.studentId}-${child.report?.id ?? "none"}-${version}`}
-              child={child}
-              data={data}
-              schoolName={schoolName}
-            />
-          ))
-        : null}
+      {status === "loading" ? null : (
+        <DeskSaveRegistryContext.Provider value={registry}>
+          <div className="trs-reports">
+            {(data?.children ?? []).map((child) => (
+              <ChildReview
+                key={`${child.studentId}-${child.report?.id ?? "none"}-${version}`}
+                child={child}
+                data={data!}
+                schoolName={schoolName}
+                service={service}
+              />
+            ))}
+          </div>
+        </DeskSaveRegistryContext.Provider>
+      )}
+
+      {status === "ready" && data ? (
+        <SectionRail
+          items={railItems}
+          activeId={activeChild}
+          onJump={jumpTo}
+          pinned={railPinned}
+          onTogglePinned={() => setRailPinned((value) => !value)}
+        />
+      ) : null}
 
       {data ? (
-        <PublishClass
+        <PublishDialog
+          open={publishing}
+          onClose={() => setPublishing(false)}
           classroomId={data.classroom.id}
           termId={data.term.id}
           className={data.classroom.name}
-          termTitle={data.term.reportTitle}
+          missingReports={counts.missing}
           previewOnly={previewOnly}
-          onPublished={() => void load()}
+          service={service}
+          flushAll={registry.flushAll}
+          onPublished={() => void load(data.classroom.id, data.term.id)}
         />
       ) : null}
     </div>
@@ -242,254 +428,179 @@ export function TermReviewDesk({
 
 /* ------------------------------------------------------------------ */
 
-function ClassToolbar({
-  data,
-  counts,
-  downloadHref,
-  onRefreshed,
-}: {
-  data: TermReviewClass;
-  counts: { total: number; missing: number; published: number; toPublish: number };
-  downloadHref: (publishedOnly: boolean) => string;
-  onRefreshed: () => void;
-}) {
-  const [busy, setBusy] = React.useState(false);
-  const refresh = async () => {
-    setBusy(true);
-    try {
-      const response = await fetch("/api/admin/term-review/refresh-header", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ classroomId: data.classroom.id, termId: data.term.id }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not update the reports");
-      ToastBus.push({
-        message: `Updated ${result.updated} report${result.updated === 1 ? "" : "s"}${result.skipped ? `. ${result.skipped} changed while updating; try again.` : "."}`,
-      });
-      onRefreshed();
-    } catch (e) {
-      ToastBus.push({ message: (e as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  };
-  const missingSetup = !data.term.session || !data.term.schoolDays;
-  return (
-    <section style={{ ...cardStyle, marginTop: 20, padding: 18 }} aria-label="Class summary">
-      <p style={{ margin: 0, fontSize: 13, ...muted }}>Report heading for this term</p>
-      <p style={{ margin: "4px 0 12px", fontSize: 18, fontWeight: 600 }}>{data.term.reportTitle}</p>
-      {missingSetup ? (
-        <p style={{ margin: "0 0 12px", fontSize: 14 }}>
-          {!data.term.session ? "The session (e.g. 2026/2027) isn't set for this term. " : ""}
-          {!data.term.schoolDays
-            ? "School days aren't set, so absent days only count days marked absent. "
-            : ""}
-          <Link href="/admin/terms">Set them under Terms</Link>, then click “Update titles and
-          attendance”.
-        </p>
-      ) : null}
-      <p style={{ margin: "0 0 14px", fontSize: 14 }}>
-        <strong>{data.classroom.name}</strong>: {counts.total} children · {counts.toPublish} to
-        review and publish · {counts.published} published · {counts.missing} without a report yet
-      </p>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button type="button" style={button} disabled={busy} onClick={() => void refresh()}>
-          {busy ? "Updating…" : "Update titles and attendance"}
-        </button>
-        <a style={button} href={downloadHref(false)}>
-          Download all reports (zip of PDFs)
-        </a>
-        <a style={button} href={downloadHref(true)}>
-          Download published only
-        </a>
-      </div>
-      <p style={{ margin: "10px 0 0", fontSize: 12, ...muted }}>
-        “Update titles and attendance” rewrites the heading and the Attendance section of every
-        unpublished report in this class from the term settings and attendance marks.
-      </p>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
+const SAVE_TEXT: Record<string, string> = {
+  pending: "Unsaved changes",
+  saving: "Saving…",
+  error: "Not saved",
+  conflict: "Changed elsewhere",
+};
 
 function ChildReview({
   child,
   data,
   schoolName,
+  service,
 }: {
   child: TermReviewChild;
   data: TermReviewClass;
   schoolName: string | null;
+  service: TermReviewService;
 }) {
   const report = child.report;
+  const editable = Boolean(report) && report!.status !== "sent";
   const [detail, setDetail] = React.useState<PaneDetail | null>(() =>
     report ? toPaneDetail(report) : null
   );
-  const [saveState, setSaveState] = React.useState<"saved" | "pending" | "saving" | "error">(
-    "saved"
-  );
-  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pending = React.useRef(false);
-  const latest = React.useRef<PaneDetail | null>(null);
+  const autosave = useReportAutosave({
+    reportId: report?.id ?? "",
+    updatedAt: report?.updatedAt,
+    save: service.saveReport,
+    enabled: editable,
+  });
+  const registry = React.useContext(DeskSaveRegistryContext);
 
-  const save = React.useCallback(
-    async (next: PaneDetail) => {
-      if (!report) return;
-      setSaveState("saving");
-      try {
-        const response = await fetch(`/api/v1/reports/${report.id}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            title: next.title,
-            sections: next.sections.map(({ ghostEdit: _ghost, ...section }) => section),
-            body: sectionsToBody(next.sections),
-          }),
-        });
-        if (!response.ok) {
-          const result = await response.json().catch(() => ({}));
-          throw new Error(result.error || "Couldn't save");
-        }
-        setSaveState(latest.current === next ? "saved" : "pending");
-      } catch (e) {
-        setSaveState("error");
-        ToastBus.push({ message: `${child.studentName}: ${(e as Error).message}` });
-      }
-    },
-    [report, child.studentName]
-  );
-
-  const onChange = (next: PaneDetail) => {
-    setDetail(next);
-    latest.current = next;
-    setSaveState("pending");
-    pending.current = true;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      pending.current = false;
-      void save(next);
-    }, 400);
+  const buildPatch = (next: PaneDetail): DeskReportPatch => {
+    const sections = next.sections.map(({ ghostEdit: _ghost, ...section }) => section);
+    return { title: next.title, sections, body: sectionsToBody(sections) };
   };
 
-  // Autosave is debounced, so leaving this pane mid-edit would drop the write.
-  React.useEffect(() => {
-    const flush = () => {
-      const next = latest.current;
-      if (!pending.current || !next) return;
-      pending.current = false;
-      const body = JSON.stringify({
-        title: next.title,
-        sections: next.sections.map(({ ghostEdit: _ghost, ...section }) => section),
-        body: sectionsToBody(next.sections),
-      });
-      void fetch(`/api/v1/reports/${report?.id}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        ...(body.length < 60_000 ? { keepalive: true } : {}),
-        body,
-      }).catch(() => {});
-    };
-    const onHide = () => {
-      if (document.visibilityState === "hidden") flush();
-    };
-    window.addEventListener("pagehide", flush);
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      window.removeEventListener("pagehide", flush);
-      document.removeEventListener("visibilitychange", onHide);
-      if (timer.current) clearTimeout(timer.current);
-      flush();
-    };
-  }, [report?.id]);
+  const onChange = (next: PaneDetail) => {
+    if (!editable) return;
+    setDetail(next);
+    autosave.change(buildPatch(next));
+  };
 
-  // After a grade changes, pull the report's refreshed results table into the editor
-  // without touching anything else being edited.
+  React.useEffect(() => {
+    if (!registry || !editable) return;
+    return registry.register(`report:${child.studentId}`, {
+      name: child.studentName || "This child",
+      flush: autosave.flush,
+    });
+  }, [autosave.flush, child.studentName, child.studentId, editable, registry]);
+
+  // Grades are read from their own table when an unsent report is opened, so pull
+  // the refreshed results snapshot in after a scores edit lands.
   const refreshGrades = React.useCallback(async () => {
     if (!report) return;
-    const response = await fetch(`/api/v1/reports/${report.id}`, { cache: "no-store" });
-    if (!response.ok) return;
-    const { report: fresh } = (await response.json()) as { report: ReportDetail };
-    const meta = (fresh.templateSectionMeta ?? {}) as SectionMeta;
-    const freshSections = (fresh.sections ?? []) as PaneDetail["sections"];
-    setDetail((current) =>
-      current
-        ? {
-            ...current,
-            sections: current.sections.map((section) =>
-              meta[section.heading]?.type === "exam_grades"
-                ? (freshSections.find((s) => s.heading === section.heading) ?? section)
-                : section
-            ),
-          }
-        : current
-    );
-  }, [report]);
+    try {
+      const fresh = await service.loadReport(report.id);
+      const meta = (fresh.templateSectionMeta ?? {}) as SectionMeta;
+      const freshSections = (fresh.sections ?? []) as PaneDetail["sections"];
+      setDetail((current) =>
+        current
+          ? {
+              ...current,
+              sections: current.sections.map((section) =>
+                meta[section.heading]?.type === "exam_grades"
+                  ? (freshSections.find((row) => row.heading === section.heading) ?? section)
+                  : section
+              ),
+            }
+          : current
+      );
+    } catch {
+      // The scores saved either way; the report keeps the previous snapshot.
+    }
+  }, [report, service]);
+
+  const statusBadge = !report
+    ? { label: "No report", tone: "muted" as const }
+    : report.status === "sent"
+      ? { label: "Published", tone: "done" as const }
+      : { label: "Needs review", tone: "open" as const };
+
+  const renderGrades = child.grades
+    ? ({ html }: { html: string }) => (
+        <InlineGrades
+          studentId={child.studentId}
+          studentName={child.studentName || "This child"}
+          classroomId={data.classroom.id}
+          termId={data.term.id}
+          grades={child.grades ?? []}
+          termComment={child.termComment}
+          service={service}
+          onSaved={() => void refreshGrades()}
+          snapshotHtml={html}
+        />
+      )
+    : undefined;
 
   return (
     <section
+      className="trs-child"
+      id={anchorId(child.studentId)}
+      data-child-anchor={anchorId(child.studentId)}
       aria-label={`${child.studentName} end-of-term report`}
-      style={{ borderTop: "1px solid var(--color-border)", padding: "20px 0 8px" }}
     >
-      <header
-        style={{
-          maxWidth: 980,
-          margin: "0 auto",
-          padding: "0 24px",
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 12,
-          alignItems: "baseline",
-          justifyContent: "space-between",
-        }}
-      >
-        <h2 style={{ margin: 0, fontSize: 20 }}>{child.studentName}</h2>
-        <span style={{ fontSize: 13, ...muted }}>
-          {report ? (STATUS_TEXT[report.status] ?? report.status) : "No report yet"}
-          {report && report.status !== "sent"
-            ? ` · ${
-                saveState === "saving"
-                  ? "Saving…"
-                  : saveState === "pending"
-                    ? "Unsaved changes"
-                    : saveState === "error"
-                      ? "Not saved"
-                      : "All changes saved"
-              }`
-            : ""}
-          {report ? (
-            <>
-              {" · "}
-              <a href={`/api/v1/reports/${report.id}/pdf`}>PDF</a>
-              {" · "}
-              <Link href={`/admin/reports/${report.id}`}>Open on its own</Link>
-            </>
+      <header className="trs-child-strip">
+        <h2 className="trs-child-name" tabIndex={-1}>
+          {child.studentName}
+        </h2>
+        <div className="trs-child-meta">
+          <span className={`trs-badge trs-badge-${statusBadge.tone}`}>
+            {statusBadge.label}
+            {report?.status === "sent" && report.sentAt ? ` ${shortDate(report.sentAt)}` : ""}
+          </span>
+          {editable ? (
+            <span className={`trs-save trs-save-${autosave.state}`} role="status">
+              {autosave.state === "saved" ? (
+                <>
+                  <Check size={12} /> Saved
+                </>
+              ) : autosave.state === "saving" ? (
+                <>
+                  <Loader2 size={12} className="trs-spin" /> Saving…
+                </>
+              ) : (
+                SAVE_TEXT[autosave.state]
+              )}
+            </span>
           ) : null}
-        </span>
+          {autosave.state === "error" && editable ? (
+            <button type="button" className="trs-strip-link" onClick={() => void autosave.retry()}>
+              Try again
+            </button>
+          ) : null}
+          {autosave.state === "conflict" && editable ? (
+            <button
+              type="button"
+              className="trs-strip-link"
+              onClick={() => window.location.reload()}
+            >
+              Reload
+            </button>
+          ) : null}
+          {report ? (
+            <a className="trs-strip-link" href={`/api/v1/reports/${report.id}/pdf`}>
+              PDF
+            </a>
+          ) : null}
+          {report ? (
+            <ChangelogButton
+              reportId={report.id}
+              studentId={child.studentId}
+              termId={data.term.id}
+              service={service}
+            />
+          ) : null}
+        </div>
       </header>
-      {child.otherReportIds.length ? (
-        <p style={{ maxWidth: 980, margin: "6px auto 0", padding: "0 24px", fontSize: 13 }}>
-          This child has {child.otherReportIds.length} older end-of-term report
-          {child.otherReportIds.length === 1 ? "" : "s"} for this term. Only the most recently
-          edited one is shown and published.
-        </p>
-      ) : null}
 
-      {!report ? (
-        <p style={{ maxWidth: 980, margin: "8px auto 16px", padding: "0 24px", fontSize: 14 }}>
-          The teacher hasn&apos;t created this child&apos;s end-of-term report yet (Reports → New
-          report → End of term).
-        </p>
-      ) : report.status === "sent" ? (
-        <p style={{ maxWidth: 980, margin: "8px auto 16px", padding: "0 24px", fontSize: 14 }}>
-          Published to parents
-          {report.sentAt ? ` on ${new Date(report.sentAt).toLocaleDateString()}` : ""}. Published
-          reports can&apos;t be edited here.
-        </p>
-      ) : detail ? (
-        <>
-          <div className="term-review-pane">
+      <div className="trs-child-body">
+        {child.otherReportIds.length ? (
+          <p className="trs-note">
+            {child.otherReportIds.length} earlier cop
+            {child.otherReportIds.length === 1 ? "y" : "ies"} of this report exist for the term.
+            This is the one that publishes.
+          </p>
+        ) : null}
+
+        {!report ? (
+          <p className="trs-child-empty">
+            The teacher hasn&apos;t created this child&apos;s end-of-term report yet.
+          </p>
+        ) : detail ? (
+          <div className="term-review-pane trs-report">
             <ReportPane
               detail={detail}
               onChange={onChange}
@@ -497,418 +608,13 @@ function ChildReview({
               reportType={report.reportType}
               periodLabel={periodLabel(report)}
               schoolName={schoolName}
-              canEditDirectorComment
+              readOnly={!editable}
+              canEditDirectorComment={editable}
+              renderExamGrades={editable ? renderGrades : undefined}
             />
           </div>
-          {child.grades ? (
-            <GradesEditor
-              child={child}
-              classroomId={data.classroom.id}
-              termId={data.term.id}
-              onSaved={refreshGrades}
-            />
-          ) : null}
-        </>
-      ) : null}
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-type GradeDraft = { ca: string; afl: string; cp: string; comments: string };
-
-const toDraft = (grade: TermReviewGrade): GradeDraft => ({
-  ca: grade.caScore == null ? "" : String(grade.caScore),
-  afl: grade.aflScore == null ? "" : String(grade.aflScore),
-  cp: grade.classParticipationScore == null ? "" : String(grade.classParticipationScore),
-  comments: grade.comments ?? "",
-});
-
-const cell: React.CSSProperties = {
-  padding: "8px 10px",
-  borderTop: "1px solid var(--color-border)",
-  verticalAlign: "top",
-  fontSize: 13,
-};
-const numberInput: React.CSSProperties = {
-  width: 64,
-  padding: "6px 8px",
-  border: "1px solid var(--color-border)",
-  borderRadius: 6,
-  fontSize: 13,
-};
-
-function GradesEditor({
-  child,
-  classroomId,
-  termId,
-  onSaved,
-}: {
-  child: TermReviewChild;
-  classroomId: string;
-  termId: string;
-  onSaved: () => void;
-}) {
-  const [grades, setGrades] = React.useState(child.grades ?? []);
-  const [drafts, setDrafts] = React.useState<Record<string, GradeDraft>>(() =>
-    Object.fromEntries((child.grades ?? []).map((grade) => [grade.id, toDraft(grade)]))
-  );
-  const [busyId, setBusyId] = React.useState<string | null>(null);
-  const [comment, setComment] = React.useState(child.termComment ?? "");
-  const [savedComment, setSavedComment] = React.useState(child.termComment ?? "");
-
-  const saveGrade = async (grade: TermReviewGrade) => {
-    const draft = drafts[grade.id];
-    const values = [draft.ca, draft.afl, draft.cp].map((value) => Number(value));
-    if (
-      [draft.ca, draft.afl, draft.cp].some((value) => value.trim() === "") ||
-      values.some(isNaN)
-    ) {
-      ToastBus.push({ message: "Enter CA, AFL and class participation scores." });
-      return;
-    }
-    setBusyId(grade.id);
-    try {
-      const response = await fetch("/api/admin/term-review/grades", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          gradeId: grade.id,
-          expectedUpdatedAt: grade.updatedAt,
-          caScore: values[0],
-          aflScore: values[1],
-          classParticipationScore: values[2],
-          comments: draft.comments.trim() || null,
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not save the grade");
-      setGrades((list) => list.map((row) => (row.id === grade.id ? result.grade : row)));
-      setDrafts((all) => ({ ...all, [grade.id]: toDraft(result.grade) }));
-      ToastBus.push({ message: `${child.studentName}: ${grade.subject} saved` });
-      onSaved();
-    } catch (e) {
-      ToastBus.push({ message: (e as Error).message });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const saveComment = async () => {
-    setBusyId("comment");
-    try {
-      const response = await fetch("/api/admin/term-review/grades", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          classroomId,
-          studentId: child.studentId,
-          termId,
-          comment: comment.trim() || null,
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not save the comment");
-      setSavedComment(comment);
-      ToastBus.push({ message: `${child.studentName}: overall comment saved` });
-      onSaved();
-    } catch (e) {
-      ToastBus.push({ message: (e as Error).message });
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  return (
-    <div style={{ maxWidth: 760, margin: "0 auto 24px", padding: "0 24px" }}>
-      <h3 style={{ fontSize: 15, margin: "8px 0" }}>Grades</h3>
-      <p style={{ fontSize: 13, margin: "0 0 8px", ...muted }}>
-        Changes here update the results table in this report and the Grades page.
-      </p>
-      {grades.length === 0 ? (
-        <p style={{ fontSize: 14 }}>No grades entered for this term yet.</p>
-      ) : (
-        <div style={{ ...cardStyle, overflowX: "auto" }}>
-          <table style={{ width: "100%", minWidth: 640, borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ fontSize: 12, textAlign: "left" }}>
-                <th style={{ padding: "8px 10px" }}>Subject</th>
-                <th style={{ padding: "8px 10px" }}>CA /40</th>
-                <th style={{ padding: "8px 10px" }}>AFL /40</th>
-                <th style={{ padding: "8px 10px" }}>Class part. /20</th>
-                <th style={{ padding: "8px 10px" }}>Total</th>
-                <th style={{ padding: "8px 10px" }}>Teacher comment</th>
-                <th style={{ padding: "8px 10px" }} />
-              </tr>
-            </thead>
-            <tbody>
-              {grades.map((grade) => {
-                const draft = drafts[grade.id] ?? toDraft(grade);
-                const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(grade));
-                const total = [draft.ca, draft.afl, draft.cp].every((v) => v.trim() !== "")
-                  ? Math.round((Number(draft.ca) + Number(draft.afl) + Number(draft.cp)) * 100) /
-                    100
-                  : grade.percentage;
-                const set =
-                  (key: keyof GradeDraft) =>
-                  (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-                    setDrafts((all) => ({
-                      ...all,
-                      [grade.id]: { ...draft, [key]: e.target.value },
-                    }));
-                return (
-                  <tr key={grade.id}>
-                    <td style={cell}>
-                      {grade.subject}
-                      <span style={{ display: "block", fontSize: 12, ...muted }}>
-                        {grade.assessmentName}
-                      </span>
-                    </td>
-                    <td style={cell}>
-                      <input
-                        aria-label={`${grade.subject} CA`}
-                        style={numberInput}
-                        inputMode="decimal"
-                        value={draft.ca}
-                        onChange={set("ca")}
-                      />
-                    </td>
-                    <td style={cell}>
-                      <input
-                        aria-label={`${grade.subject} AFL`}
-                        style={numberInput}
-                        inputMode="decimal"
-                        value={draft.afl}
-                        onChange={set("afl")}
-                      />
-                    </td>
-                    <td style={cell}>
-                      <input
-                        aria-label={`${grade.subject} class participation`}
-                        style={numberInput}
-                        inputMode="decimal"
-                        value={draft.cp}
-                        onChange={set("cp")}
-                      />
-                    </td>
-                    <td style={{ ...cell, fontWeight: 600 }}>{total}</td>
-                    <td style={cell}>
-                      <textarea
-                        aria-label={`${grade.subject} teacher comment`}
-                        rows={2}
-                        value={draft.comments}
-                        onChange={set("comments")}
-                        style={{
-                          width: "100%",
-                          minWidth: 160,
-                          border: "1px solid var(--color-border)",
-                          borderRadius: 6,
-                          padding: 6,
-                          fontSize: 13,
-                        }}
-                      />
-                    </td>
-                    <td style={cell}>
-                      <button
-                        type="button"
-                        style={dirty ? primary : button}
-                        disabled={!dirty || busyId === grade.id}
-                        onClick={() => void saveGrade(grade)}
-                      >
-                        {busyId === grade.id ? "Saving…" : "Save"}
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <label style={{ display: "block", marginTop: 12, fontSize: 13, fontWeight: 600 }}>
-        Overall term comment (results table)
-        <textarea
-          rows={3}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          style={{
-            display: "block",
-            width: "100%",
-            marginTop: 6,
-            border: "1px solid var(--color-border)",
-            borderRadius: 6,
-            padding: 8,
-            fontSize: 14,
-            fontWeight: 400,
-          }}
-        />
-      </label>
-      <button
-        type="button"
-        style={{ ...(comment !== savedComment ? primary : button), marginTop: 8 }}
-        disabled={comment === savedComment || busyId === "comment"}
-        onClick={() => void saveComment()}
-      >
-        {busyId === "comment" ? "Saving…" : "Save comment"}
-      </button>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-
-type Preview = {
-  classroom: string;
-  term: string;
-  reports: Array<{ id: string; updatedAt: string; status: string; studentName: string }>;
-};
-
-function PublishClass({
-  classroomId,
-  termId,
-  className,
-  termTitle,
-  previewOnly,
-  onPublished,
-}: {
-  classroomId: string;
-  termId: string;
-  className: string;
-  termTitle: string;
-  previewOnly: boolean;
-  onPublished: () => void;
-}) {
-  const [preview, setPreview] = React.useState<Preview | null>(null);
-  const [busy, setBusy] = React.useState(false);
-  const [message, setMessage] = React.useState("");
-  const [failures, setFailures] = React.useState<Array<{ name: string; error: string }>>([]);
-
-  const review = async () => {
-    setBusy(true);
-    setMessage("");
-    setFailures([]);
-    try {
-      // Give any edit still waiting to autosave time to land first.
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      const response = await fetch(
-        `/api/v1/reports/publish-team?${new URLSearchParams({ classroomId, termId })}`,
-        { cache: "no-store" }
-      );
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not prepare publishing");
-      setPreview(result);
-    } catch (e) {
-      setMessage((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const publish = async () => {
-    if (!preview) return;
-    setBusy(true);
-    try {
-      const response = await fetch("/api/v1/reports/publish-team", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          classroomId,
-          termId,
-          reports: preview.reports.map(({ id, updatedAt }) => ({ id, updatedAt })),
-        }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not publish");
-      const outcomes = result.outcomes as Array<{ id: string; ok: boolean; error?: string }>;
-      const names = new Map(preview.reports.map((row) => [row.id, row.studentName]));
-      const failed = outcomes.filter((row) => !row.ok);
-      setFailures(
-        failed.map((row) => ({ name: names.get(row.id) ?? "A child", error: row.error ?? "" }))
-      );
-      setMessage(
-        `${outcomes.length - failed.length} report${outcomes.length - failed.length === 1 ? "" : "s"} published to parents.${failed.length ? ` ${failed.length} need attention:` : ""}`
-      );
-      setPreview(null);
-      onPublished();
-    } catch (e) {
-      setMessage((e as Error).message);
-      setPreview(null);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section
-      aria-label="Publish this class"
-      style={{
-        ...cardStyle,
-        maxWidth: 980,
-        margin: "24px auto 48px",
-        padding: 20,
-        position: "sticky",
-        bottom: 12,
-        boxShadow: "0 8px 24px rgba(31, 27, 22, 0.12)",
-      }}
-    >
-      <h2 style={{ margin: 0, fontSize: 18 }}>Publish {className}</h2>
-      <p style={{ margin: "6px 0 12px", fontSize: 14 }}>
-        Publishing sends every unpublished report above ({termTitle}) to the children&apos;s parents
-        and emails them. Drafts are approved as you publish; you don&apos;t need to approve them one
-        by one first.
-      </p>
-      {!preview ? (
-        <button type="button" style={primary} disabled={busy} onClick={() => void review()}>
-          {busy ? "Checking…" : "Publish class…"}
-        </button>
-      ) : (
-        <div role="region" aria-label="Confirm publication">
-          <p style={{ margin: "0 0 8px", fontSize: 14 }}>
-            <strong>{preview.reports.length}</strong> report
-            {preview.reports.length === 1 ? "" : "s"} will be published:{" "}
-            {preview.reports
-              .map((row) => `${row.studentName} (${STATUS_TEXT[row.status] ?? row.status})`)
-              .join(", ") || "none"}
-            .
-          </p>
-          <p style={{ margin: "0 0 12px", fontSize: 13 }}>
-            Parents see the reports right away. This can&apos;t be undone here.
-          </p>
-          {previewOnly ? (
-            <p style={{ fontSize: 13 }}>
-              Local preview: publishing is turned off. Nothing will be sent.
-            </p>
-          ) : null}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              style={primary}
-              disabled={
-                busy || previewOnly || !preview.reports.length || preview.reports.length > 100
-              }
-              onClick={() => void publish()}
-            >
-              {busy ? "Publishing…" : `Publish ${preview.reports.length} and notify parents`}
-            </button>
-            <button type="button" style={button} disabled={busy} onClick={() => setPreview(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-      <p role="status" style={{ margin: "10px 0 0", fontSize: 14 }}>
-        {message}
-      </p>
-      {failures.length ? (
-        <ul style={{ margin: "4px 0 0", fontSize: 14 }}>
-          {failures.map((row) => (
-            <li key={row.name}>
-              {row.name}: {row.error}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+        ) : null}
+      </div>
     </section>
   );
 }
