@@ -52,6 +52,14 @@ type ReportPaneProps = {
   onAcceptGhostEdit?: (sectionId: string) => void;
   /** Dismiss the ghostEdit attached to a section: clears the slot, no append. */
   onDismissGhostEdit?: (sectionId: string) => void;
+  /** Present a finished report without letting anyone change it. */
+  readOnly?: boolean;
+  /** Replaces the read-only results table, e.g. with an editor for the saved scores. */
+  renderExamGrades?: (args: {
+    heading: string;
+    html: string;
+    sectionId: string;
+  }) => React.ReactNode;
 };
 
 function newId(prefix: string) {
@@ -73,6 +81,8 @@ export function ReportPane({
   onDiscussParagraph,
   onAcceptGhostEdit,
   onDismissGhostEdit,
+  readOnly = false,
+  renderExamGrades,
 }: ReportPaneProps) {
   const brand = getSchoolBranding(schoolName);
   const logoSrc = detail.templateLogoUrl || brand?.logoPath || null;
@@ -146,7 +156,7 @@ export function ReportPane({
     [detail.sections, sectionMeta]
   );
 
-  return (
+  const pane = (
     <main className="rd-pane rd-report-pane">
       <div className="rd-report-scroll scroll-quiet">
         <article className="rd-report-paper">
@@ -159,6 +169,7 @@ export function ReportPane({
             value={detail.title}
             onChange={(e) => onTitleChange(e.target.value)}
             spellCheck={false}
+            readOnly={readOnly}
             aria-label="Report title"
           />
           <h1 className="rd-report-title-print" aria-hidden="true">
@@ -200,6 +211,7 @@ export function ReportPane({
               <SubjectTopicBlock
                 key={group.grid.id}
                 index={group.index}
+                readOnly={readOnly}
                 gridSection={group.grid}
                 commentsSection={group.comments}
                 fieldMeta={sectionMeta[group.grid.heading]}
@@ -216,6 +228,8 @@ export function ReportPane({
               <SectionBlock
                 key={group.section.id}
                 section={group.section}
+                readOnly={readOnly}
+                renderExamGrades={renderExamGrades}
                 plainTextEditing={plainTextEditing}
                 fieldMeta={sectionMeta[group.section.heading]}
                 canEditDirectorComment={canEditDirectorComment}
@@ -279,7 +293,7 @@ export function ReportPane({
             </section>
           ) : null}
 
-          {addingSection ? (
+          {readOnly ? null : addingSection ? (
             <NewSectionPrompt onCreate={onCreateSection} onCancel={() => setAddingSection(false)} />
           ) : (
             <button type="button" className="rd-add-section" onClick={() => setAddingSection(true)}>
@@ -315,6 +329,14 @@ export function ReportPane({
         </div>
       ) : null}
     </main>
+  );
+  // A disabled fieldset stops every checkbox, radio and text box in a finished report.
+  return readOnly ? (
+    <fieldset disabled className="rd-readonly-scope">
+      {pane}
+    </fieldset>
+  ) : (
+    pane
   );
 }
 
@@ -650,6 +672,7 @@ function SubjectTopicBlock({
   onParagraphCommit,
   onAcceptGhostEdit,
   onDismissGhostEdit,
+  readOnly = false,
 }: {
   index: number;
   gridSection: ReportSection;
@@ -663,6 +686,7 @@ function SubjectTopicBlock({
   onDiscussParagraph?: (sectionId: string, paragraphId: string) => void;
   onAcceptGhostEdit?: (sectionId: string) => void;
   onDismissGhostEdit?: (sectionId: string) => void;
+  readOnly?: boolean;
 }) {
   const gridHtml = gridSection.paragraphs[0]?.html ?? "";
   const commentPara = commentsSection?.paragraphs[0];
@@ -682,15 +706,23 @@ function SubjectTopicBlock({
 
       {commentsSection && commentPara ? (
         <div className="rd-subject-comments">
-          <EditableParagraph
-            html={commentHtml}
-            ariaLabel={`Comments for ${gridSection.heading}`}
-            placeholder={commentEmpty ? "Leave a comment" : undefined}
-            className="rd-comment-field"
-            autoFocus={pendingFocusParagraphId === commentPara.id}
-            onAutoFocused={onParagraphFocused}
-            onCommit={(next) => onParagraphCommit(commentsSection.id, commentPara.id, next)}
-          />
+          {readOnly ? (
+            <div
+              className="rd-comment-field rd-para-text"
+              aria-label={`Comments for ${gridSection.heading}`}
+              dangerouslySetInnerHTML={{ __html: commentHtml }}
+            />
+          ) : (
+            <EditableParagraph
+              html={commentHtml}
+              ariaLabel={`Comments for ${gridSection.heading}`}
+              placeholder={commentEmpty ? "Leave a comment" : undefined}
+              className="rd-comment-field"
+              autoFocus={pendingFocusParagraphId === commentPara.id}
+              onAutoFocused={onParagraphFocused}
+              onCommit={(next) => onParagraphCommit(commentsSection.id, commentPara.id, next)}
+            />
+          )}
           {commentsSection.ghostEdit ? (
             <GhostSuggestionBlock
               ghost={commentsSection.ghostEdit}
@@ -736,7 +768,7 @@ function TemplateHardcodedField({
         </p>
       )}
       <p className="rd-template-field-hint">
-        {hint ?? "Fixed text from your school&rsquo;s report template — not edited here."}
+        {hint ?? "Fixed text from your school’s report template — not edited here."}
       </p>
     </div>
   );
@@ -747,6 +779,8 @@ function SectionBlock({
   plainTextEditing = false,
   fieldMeta,
   canEditDirectorComment = false,
+  readOnly = false,
+  renderExamGrades,
   pendingFocusParagraphId,
   onParagraphFocused,
   onParagraphCommit,
@@ -760,6 +794,12 @@ function SectionBlock({
   plainTextEditing?: boolean;
   fieldMeta?: SectionMetaEntry;
   canEditDirectorComment?: boolean;
+  readOnly?: boolean;
+  renderExamGrades?: (args: {
+    heading: string;
+    html: string;
+    sectionId: string;
+  }) => React.ReactNode;
   pendingFocusParagraphId: string | null;
   onParagraphFocused: () => void;
   onParagraphCommit: (paragraphId: string, html: string) => void;
@@ -790,7 +830,7 @@ function SectionBlock({
     <div className="rd-section">
       <div className="rd-section-heading-row">
         <div className="rd-section-heading">{section.heading}</div>
-        {!lockedSection ? (
+        {!lockedSection && !readOnly ? (
           <div className="rd-section-actions">
             {confirmingDelete ? (
               <span className="rd-section-confirm" role="group" aria-label="Confirm delete section">
@@ -863,7 +903,7 @@ function SectionBlock({
 
         return (
           <div className="rd-para-block" key={p.id}>
-            <div className="rd-para-actions">
+            <div className="rd-para-actions" hidden={readOnly}>
               {confirmingDeleteParagraphId === p.id ? (
                 <span
                   className="rd-para-confirm"
@@ -966,7 +1006,11 @@ function SectionBlock({
             ) : serverFilledFirst && fieldMeta?.type === "progress_topic" ? (
               <ProgressTopicGrid heading={section.heading} html={p.html} />
             ) : serverFilledFirst && fieldMeta?.type === "exam_grades" ? (
-              <ExamGradesTable html={p.html} />
+              renderExamGrades ? (
+                renderExamGrades({ heading: section.heading, html: p.html, sectionId: section.id })
+              ) : (
+                <ExamGradesTable html={p.html} />
+              )
             ) : serverFilledFirst && dailyLogSection ? (
               <ToddlerDailyLogSummary text={fieldPayloadToReadableText(p.html)} />
             ) : serverFilledFirst ? (
@@ -982,6 +1026,12 @@ function SectionBlock({
                         ? "Compiled from reports shared with this family during the selected term. Repeated notes are grouped by date."
                         : undefined
                 }
+              />
+            ) : readOnly ? (
+              <div
+                className="rd-para-text"
+                aria-label={`${section.heading} paragraph`}
+                dangerouslySetInnerHTML={{ __html: p.html }}
               />
             ) : plainTextEditing ? (
               <>

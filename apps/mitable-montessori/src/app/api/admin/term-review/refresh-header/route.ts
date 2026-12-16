@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/api/admin-auth";
 import { auditLog } from "@/lib/audit/log";
+import { describeAuditedReportChanges, summarizeReportChanges } from "@/lib/audit/report-changes";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import { withAttendanceSection } from "@/lib/reports/end-of-term-header";
 import { endOfTermHeader } from "@/lib/reports/end-of-term-header-server";
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   for (const row of rows) {
     const { data: report } = await db
       .from("reports")
-      .select("id, status, updated_at, sections, section_meta")
+      .select("id, status, updated_at, title, sections, section_meta")
       .eq("id", row.id)
       .maybeSingle();
     if (!report || report.status === "sent") continue;
@@ -67,8 +68,28 @@ export async function POST(req: Request) {
       .eq("updated_at", report.updated_at)
       .select("id")
       .maybeSingle();
-    if (error || !saved) skipped.push(row.id);
-    else updated++;
+    if (error || !saved) {
+      skipped.push(row.id);
+      continue;
+    }
+    updated++;
+    const changeSummary = describeAuditedReportChanges(
+      summarizeReportChanges(
+        (report.sections ?? []) as Section[],
+        next.sections,
+        report.title !== header.title
+      )
+    );
+    if (changeSummary) {
+      await auditLog({
+        actor_id: auth.user.userId,
+        actor_role: auth.user.role,
+        action: "report.update",
+        target_table: "reports",
+        target_id: row.id,
+        metadata: { change_summary: changeSummary },
+      });
+    }
   }
   await auditLog({
     actor_id: auth.user.userId,

@@ -13,7 +13,7 @@ vi.mock("@/lib/api/auth", () => ({
   }),
 }));
 vi.mock("@/utils/supabase/admin", () => ({ createAdminClient: () => mocks.db }));
-vi.mock("@/lib/audit/log", () => ({ auditLog: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/admin/email-worker", () => ({
   drainPendingReports: vi.fn(async () => ({ failed: 0, needsReview: 0 })),
   StubEmailSender: class {},
@@ -31,6 +31,9 @@ import {
   PUT as saveTermComment,
 } from "@/app/api/admin/term-review/grades/route";
 import { POST as refreshHeader } from "@/app/api/admin/term-review/refresh-header/route";
+import { GET as loadChangelog } from "@/app/api/admin/term-review/changelog/route";
+import { PATCH as saveReport } from "@/app/api/v1/reports/[id]/route";
+import { drainPendingReports } from "@/lib/admin/email-worker";
 import { pickLatestReportPerStudent } from "@/lib/reports/term-review";
 
 const ROOM = "11111111-1111-4111-8111-111111111111";
@@ -42,6 +45,7 @@ const STUDENT = "77777777-7777-4777-8777-777777777777";
 
 let fixture: ReturnType<typeof reportMemoryDb>;
 beforeEach(() => {
+  vi.clearAllMocks();
   mocks.role = "admin";
   fixture = reportMemoryDb({
     users: [{ id: "admin", role: "admin", status: "active", school_id: "school" }],
@@ -145,6 +149,76 @@ it("publishes drafts from the review desk, approving them as the head of learnin
     expect.arrayContaining([expect.objectContaining({ report_id: DRAFT, action_type: "approved" })])
   );
   expect(fixture.tables.report_publications).toHaveLength(1);
+  expect(drainPendingReports).toHaveBeenCalledOnce();
+});
+
+it("never offers an older draft behind the child's current published report", async () => {
+  const older = "99999999-9999-4999-8999-999999999999";
+  fixture.tables.reports.push({
+    ...fixture.tables.reports[1],
+    id: older,
+    status: "draft",
+    updated_at: "version-8",
+  });
+  const response = await preview(
+    new Request(`http://localhost/api?classroomId=${ROOM}&termId=${TERM}`)
+  );
+  expect((await response.json()).reports.map((row: { id: string }) => row.id)).toEqual([DRAFT]);
+  const rejected = await publish(
+    json({ classroomId: ROOM, termId: TERM, reports: [{ id: older, updatedAt: "version-8" }] })
+  );
+  expect(rejected.status).toBe(409);
+  expect(drainPendingReports).not.toHaveBeenCalled();
+});
+
+it("reads back a report save, a grade correction, and an overall comment from the audit trail", async () => {
+  const edited = [
+    {
+      id: "s-1",
+      heading: "Teacher's comment",
+      paragraphs: [{ id: "p", html: "New confidential report content." }],
+    },
+  ];
+  const patch = (sections: typeof edited) =>
+    saveReport(json({ sections }, "PATCH"), { params: Promise.resolve({ id: DRAFT }) });
+  expect((await patch(edited)).status).toBe(200);
+  expect((await patch(edited)).status).toBe(200);
+  expect(
+    (
+      await saveGrade(
+        json(
+          {
+            gradeId: GRADE,
+            expectedUpdatedAt: "grade-1",
+            caScore: 34,
+            aflScore: 32,
+            classParticipationScore: 18,
+            comments: null,
+          },
+          "PATCH"
+        )
+      )
+    ).status
+  ).toBe(200);
+  expect(
+    (
+      await saveTermComment(
+        json({ classroomId: ROOM, studentId: STUDENT, termId: TERM, comment: "Private." }, "PUT")
+      )
+    ).status
+  ).toBe(200);
+  const response = await loadChangelog(
+    new Request(`http://localhost/api?reportId=${DRAFT}&studentId=${STUDENT}&termId=${TERM}`)
+  );
+  expect(response.status).toBe(200);
+  const { entries } = await response.json();
+  expect(entries.map((row: { summary: string }) => row.summary).sort()).toEqual([
+    "Edited “Teacher's comment”",
+    "Updated a subject grade",
+    "Updated the overall comment",
+  ]);
+  expect(JSON.stringify(fixture.tables.audit_log)).not.toContain("confidential");
+  expect(JSON.stringify(fixture.tables.audit_log)).not.toContain("Private.");
 });
 
 it("does not publish a draft edited after the preview", async () => {
