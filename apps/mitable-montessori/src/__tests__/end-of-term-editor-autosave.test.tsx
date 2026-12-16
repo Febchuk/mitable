@@ -320,4 +320,94 @@ describe("Editor autosave", () => {
     expect(rows[0].value).toBe("Adequate");
     expect(rows[4].value).toBe("Excellent");
   });
+
+  it.each([
+    [0, "Saved less than a minute ago"],
+    [59_000, "Saved less than a minute ago"],
+    [60_000, "Saved 1 min ago"],
+    [59 * 60_000 + 59_000, "Saved 59 min ago"],
+    [60 * 60_000, "Saved 1 hour ago"],
+    [119 * 60_000, "Saved 1 hour ago"],
+    [120 * 60_000, "Saved 2 hours ago"],
+    [23 * 60 * 60_000 + 59 * 60_000, "Saved 23 hours ago"],
+    [24 * 60 * 60_000, "Saved 1 day ago"],
+    [25 * 60 * 60_000, "Saved 1 day ago"],
+    [48 * 60 * 60_000, "Saved 2 days ago"],
+  ])("shows the exact saved phrase for a save %ims old", async (ageMs, expected) => {
+    stored().updated_at = new Date(Date.now() - ageMs).toISOString();
+    await openReport();
+    expect(screen.getByText(expected)).toBeTruthy();
+  });
+
+  it.each([
+    ["2026-10-31T13:00:00.000Z", "Saved 1 month ago"],
+    ["2026-10-01T13:00:00.000Z", "Saved 2 months ago"],
+    ["2025-12-01T13:00:00.000Z", "Saved 1 year ago"],
+    ["2024-12-01T13:00:00.000Z", "Saved 2 years ago"],
+  ])("uses whole months and years for a save from %s", async (savedAt, expected) => {
+    vi.setSystemTime(new Date("2026-12-01T13:00:00Z"));
+    stored().updated_at = savedAt;
+    await openReport();
+    expect(screen.getByText(expected)).toBeTruthy();
+  });
+
+  it("refreshes the phrase on a timer instead of waiting for a reload", async () => {
+    const spy = vi.spyOn(globalThis, "setInterval");
+    const first = await openReport();
+    expect(spy).toHaveBeenCalledWith(expect.any(Function), 30_000);
+    first.view.unmount();
+    spy.mockRestore();
+  });
+
+  it("returns the newest values when the report is reopened after an autosave", async () => {
+    const first = await openReport();
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Excellent",
+      })
+    );
+    await waitFor(
+      () => expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Excellent"),
+      { timeout: 5000 }
+    );
+    first.view.unmount();
+
+    const reopened = await getReportRoute(new Request("http://localhost"), {
+      params: Promise.resolve({ id: reportId }),
+    });
+    const { report } = (await reopened.json()) as { report: ReportDetailRow };
+    const skills = report.sections!.find((s) => s.heading === "Skills report")!;
+    expect(termSkillsForDisplay(skills.paragraphs[0].html)[0].rows[0].value).toBe("Excellent");
+  });
+
+  it("says Saving… only while a write is open, then reports the acknowledged save", async () => {
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      if (url.includes("/api/v1/reports/") && init?.method === "PATCH") await gate;
+      return realFetch(input, init);
+    }) as unknown as typeof fetch;
+
+    stored().updated_at = new Date().toISOString();
+    await openReport();
+    const before = screen.getByText(/^Saved/).textContent;
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Stays on task" })).getByRole("radio", {
+        name: "Excellent",
+      })
+    );
+    await waitFor(() => expect(screen.getByText("Saving…")).toBeTruthy(), { timeout: 5000 });
+    expect(screen.queryByText(/^Saved/)).toBeNull();
+
+    await act(async () => {
+      release!();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(screen.getByText("Saved less than a minute ago")).toBeTruthy();
+    expect(before).toBe("Saved less than a minute ago");
+  });
 });

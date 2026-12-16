@@ -370,7 +370,7 @@ function ChildReview({
     timer.current = setTimeout(() => {
       pending.current = false;
       void save(next);
-    }, 800);
+    }, 400);
   };
 
   // Autosave is debounced, so leaving this pane mid-edit would drop the write.
