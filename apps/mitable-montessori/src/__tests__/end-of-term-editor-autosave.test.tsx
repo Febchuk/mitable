@@ -205,14 +205,20 @@ describe("Editor autosave", () => {
         name: "Excellent",
       })
     );
-    await waitFor(() => expect(screen.getByText(/not saved/i)).toBeTruthy(), { timeout: 5000 });
+    await waitFor(
+      () => expect(screen.getByText("Not saved — retry from Save draft")).toBeTruthy(),
+      { timeout: 5000 }
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Save draft/i }));
     await waitFor(
       () => expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBe("Excellent"),
       { timeout: 5000 }
     );
-    await waitFor(() => expect(screen.queryByText(/not saved/i)).toBeNull(), { timeout: 5000 });
+    await waitFor(
+      () => expect(screen.queryByText("Not saved — retry from Save draft")).toBeNull(),
+      { timeout: 5000 }
+    );
     expect(report.id).toBe(reportId);
   });
 
@@ -269,7 +275,10 @@ describe("Editor autosave", () => {
         name: "Excellent",
       })
     );
-    await waitFor(() => expect(screen.getByText(/not saved/i)).toBeTruthy(), { timeout: 5000 });
+    await waitFor(
+      () => expect(screen.getByText("Not saved — retry from Save draft")).toBeTruthy(),
+      { timeout: 5000 }
+    );
     expect(termSkillsForDisplay(skillsPayload())[0].rows[0].value).toBeNull();
 
     offline = false;
