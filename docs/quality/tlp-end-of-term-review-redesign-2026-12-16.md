@@ -4,7 +4,7 @@ Admins now edit each child's report directly on the review page, see four counts
 
 ## What changed
 
-- **Counts only.** Students, need review, published, no report. The duplicate report title and helper prose are gone. "Refresh titles and attendance" stays as a small link; a term with no session or school days shows a one-line warning that links to Terms.
+- **Counts only.** Students, need review, published, no report. The duplicate report title and helper prose are gone. "Refresh titles and attendance" stays as a small link. No school-days or session warning is shown here; those stay under Terms.
 - **Edit in place.** The report itself is the editor (same component teachers use). Grades and the overall comment are edited inside the report's results section, with the average and days attended under them. Published reports are shown read-only.
 - **Save feedback.** Each child's strip shows Saved, Unsaved changes, Saving…, Not saved (with Try again) or Changed elsewhere (with Reload). Saves run one at a time and carry the last saved revision, matching mitable#420.
 - **Download reports.** One button: the latest saved copy of each unsent report plus published reports as sent (existing class zip). Pending edits are saved first; if any cannot be saved, nothing downloads. Published-only download is removed from the page.
@@ -16,7 +16,7 @@ Admins now edit each child's report directly on the review page, see four counts
 
 ## Verified
 
-- Typecheck clean. Vitest: new desk suite (10) plus term-review, end-of-term draft editing, mit#420 autosave, director comment, exam grades, publication and PDF parity suites: 81 tests pass.
+- Typecheck clean. Vitest: 81 tests passed across the initial eight suites, including MIT-57 autosave and PDF parity. After the counts-only correction, both desk suites passed all 18 tests, including a new case for a term without session or school days.
 - Browser (Playwright, synthetic data, local dev): loading state, counts, inline paragraph edit → Unsaved → Saved, grade edit total 80 → 83, changelog shows the session's edits, rail hover/click/scroll tracking, published report has 0 editable controls, Download saves first then downloads, Publish dialog cancel sends nothing, confirm publishes 6 and counts update to 0 need review / 7 published. 1440, 1280 and 390 px widths.
 - Preview route for local review: `/admin/reports/term-review/preview` (development only, in-memory, nothing saved or sent).
 

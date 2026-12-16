@@ -188,6 +188,20 @@ describe("review desk", () => {
     ]);
   });
 
+  it("shows only the counts even when the term has no session or school days", async () => {
+    service = makeService({
+      loadClass: vi.fn(async () => {
+        const data = classData();
+        return { ...data, term: { ...data.term, session: null, schoolDays: null } };
+      }),
+    });
+    renderDesk();
+    const counts = await screen.findByLabelText(/Red Team/);
+    expect(counts.parentElement!.textContent).toBe("3 students1 need review1 published1 no report");
+    expect(screen.getByRole("button", { name: "Refresh titles and attendance" })).toBeTruthy();
+    expect(screen.queryByText(/school days/i)).toBeNull();
+  });
+
   it("shows a load failure with a retry", async () => {
     service = makeService({
       loadClass: vi.fn(async () => {

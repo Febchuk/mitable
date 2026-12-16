@@ -15,3 +15,5 @@ Use [conversation-learnings](../skills/conversation-learnings/SKILL.md) to maint
 
 - **Observed (TLP feedback, 8 December):** TLP expected the admin "Templates" editor to control the whole report. It only controls body sections; header, attendance, review/publish and downloads were hard-coded. When TLP asks for a "template" change, check whether it sits outside template sections before saying it's configurable.
 - **Explicit product decision (TLP feedback relayed by Mikun, 8 December):** The head of learning publishes end-of-term reports a class at a time; publishing from the review desk is her approval, so drafts need no separate one-by-one approval. Present + absent days must add up to the term's school days.
+
+- **Explicit product decision (16 December):** The end-of-term review overview shows only four counts: students, need review, published and no report. Keep the titles and attendance refresh available as a secondary action, not as setup guidance in the overview. See [review desk verification](quality/tlp-end-of-term-review-redesign-2026-12-16.md).

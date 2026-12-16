@@ -240,8 +240,6 @@ export function TermReviewDesk({
     }
   };
 
-  const missingSetup = data ? !data.term.session || !data.term.schoolDays : false;
-
   return (
     <div className={railPinned ? "trs-page trs-page-pinned" : "trs-page"}>
       <PageHeader
@@ -295,6 +293,16 @@ export function TermReviewDesk({
             ) : null}
           </div>
           <div className="trs-toolbar-actions">
+            {data && status === "ready" ? (
+              <button
+                type="button"
+                className="trs-strip-link trs-refresh"
+                disabled={busy !== null}
+                onClick={() => void refreshHeader()}
+              >
+                {busy === "refresh" ? "Refreshing…" : "Refresh titles and attendance"}
+              </button>
+            ) : null}
             <button
               type="button"
               className="trs-btn"
@@ -340,23 +348,6 @@ export function TermReviewDesk({
                 <strong>{counts.missing}</strong> no report
               </span>
             </p>
-            <div className="trs-counts-side">
-              {missingSetup ? (
-                <p className="trs-note trs-note-warn">
-                  Set the session and school days under <Link href="/admin/terms">Terms</Link>{" "}
-                  before publishing.
-                </p>
-              ) : null}
-              <button
-                type="button"
-                className="trs-strip-link"
-                disabled={busy !== null}
-                title="Rewrite each unpublished report's heading and attendance from the term settings"
-                onClick={() => void refreshHeader()}
-              >
-                {busy === "refresh" ? "Refreshing…" : "Refresh titles and attendance"}
-              </button>
-            </div>
           </div>
         ) : null}
 

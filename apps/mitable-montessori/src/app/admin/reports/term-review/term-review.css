@@ -26,8 +26,13 @@
 
 .trs-toolbar-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+}
+
+.trs-refresh {
+  margin-right: 8px;
 }
 
 .trs-btn {
@@ -116,22 +121,10 @@
   color: var(--color-terracotta-deep);
 }
 
-.trs-counts-side {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
 .trs-note {
   margin: 10px 0 0;
   font-size: 12.5px;
   color: var(--color-ink-secondary);
-}
-
-.trs-note-warn {
-  margin: 0;
-  color: var(--color-terracotta-deep);
 }
 
 .trs-strip-link {
@@ -747,6 +740,12 @@
 
   .trs-toolbar-actions .trs-btn {
     flex: 1;
+  }
+
+  .trs-toolbar-actions .trs-refresh {
+    flex-basis: 100%;
+    width: fit-content;
+    text-align: left;
   }
 }
 
