@@ -80,7 +80,8 @@ export function NavigationFeedback() {
       {showMessage ? (
         <div
           aria-live="polite"
-          className="fixed inset-0 z-[99] flex items-center justify-center bg-canvas/35 px-5 backdrop-blur-sm"
+          // Never capture the click that would retry a stalled navigation.
+          className="pointer-events-none fixed inset-0 z-[99] flex items-center justify-center bg-canvas/35 px-5 backdrop-blur-sm"
           role="status"
         >
           <div className="rounded-full border border-border-strong bg-surface px-8 py-4 text-base font-semibold text-ink shadow-lg sm:px-10 sm:text-lg">
