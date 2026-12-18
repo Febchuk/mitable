@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { attendanceSnapshot } from "@/lib/reports/attendance-snapshot";
-import { isGeneratedAttendanceHtml } from "@/lib/reports/end-of-term-header";
+import { attendanceMetaAfterSave } from "@/lib/reports/attendance-snapshot";
+import { withAttendanceSection } from "@/lib/reports/end-of-term-header";
 
 /** A tiny stand-in for the Supabase client: every query on a table resolves to its rows. */
 function fakeDb(tables: Record<string, unknown[]>) {
@@ -39,7 +40,7 @@ function attendanceRows(present: number, absent: number) {
   ];
 }
 
-function report(attendanceHtml: string | null) {
+function report(attendanceHtml: string | null, autoHtml?: string | null) {
   return {
     report_type: "major",
     term_id: "t1",
@@ -57,61 +58,124 @@ function report(attendanceHtml: string | null) {
           ]),
       { id: "s2", heading: "Teacher's comment", paragraphs: [{ id: "p2", html: "Lovely term." }] },
     ],
+    section_meta: {
+      Attendance: {
+        type: "manual_text" as const,
+        ...(autoHtml === null ? {} : { autoHtml: autoHtml ?? attendanceHtml ?? "" }),
+      },
+    },
   };
 }
 
-describe("attendance shown on an end-of-term report", () => {
-  it("recognises the text the app writes, and not text a person rewrote", () => {
-    expect(isGeneratedAttendanceHtml("Present: 42 days<br>Absent: 3 days")).toBe(true);
-    expect(
-      isGeneratedAttendanceHtml(
-        "Present: 1 day<br>Absent: 0 days<br>School days this term: 62<br>Half days (counted as present): 2"
-      )
-    ).toBe(true);
-    expect(isGeneratedAttendanceHtml("<p>Present: 42 days</p><p>Absent: 3 days</p>")).toBe(true);
-    expect(isGeneratedAttendanceHtml("Ada was away for two weeks in October.")).toBe(false);
-    expect(isGeneratedAttendanceHtml("Present: 42 days<br>Away on a family trip")).toBe(false);
-    expect(isGeneratedAttendanceHtml("")).toBe(false);
+const db = (schoolDays: number | null = null) =>
+  fakeDb({
+    classrooms: [{ school_id: "school" }],
+    school_terms: [{ ...term, school_days: schoolDays }],
+    attendance_records: attendanceRows(48, 3),
   });
 
-  it("updates a draft's Attendance section to the attendance marked since it was created", async () => {
+describe("attendance shown on an end-of-term report", () => {
+  it("remembers the text it writes when the report is created", () => {
+    const made = withAttendanceSection([], {}, "t1", "Present: 42 days\nAbsent: 3 days");
+    expect(made.sectionMeta.Attendance).toEqual({
+      type: "manual_text",
+      autoHtml: "Present: 42 days<br>Absent: 3 days",
+    });
+  });
+
+  it("updates attendance the app wrote to what has been marked since", async () => {
     // Real pattern from TLP: drafted mid-November with 42 present / 3 absent, then six
     // more school days were marked present before review.
-    const db = fakeDb({
-      classrooms: [{ school_id: "school" }],
-      school_terms: [term],
-      attendance_records: attendanceRows(48, 3),
-    });
-    const result = await attendanceSnapshot(db, report("Present: 42 days<br>Absent: 3 days"));
+    const result = await attendanceSnapshot(db(), report("Present: 42 days<br>Absent: 3 days"));
     expect(result?.sections[0].paragraphs).toEqual([
       { id: "p-attendance-t1", html: "Present: 48 days<br>Absent: 3 days" },
     ]);
+    expect(result?.section_meta.Attendance).toEqual({
+      type: "manual_text",
+      autoHtml: "Present: 48 days<br>Absent: 3 days",
+    });
     expect(result?.sections[1].heading).toBe("Teacher's comment");
   });
 
-  it("leaves rewritten text, removed sections and up-to-date sections alone", async () => {
-    const db = fakeDb({
-      classrooms: [{ school_id: "school" }],
-      school_terms: [term],
-      attendance_records: attendanceRows(48, 3),
-    });
-    expect(await attendanceSnapshot(db, report("Ada missed the first week."))).toBeNull();
-    expect(await attendanceSnapshot(db, report(null))).toBeNull();
-    expect(await attendanceSnapshot(db, report("Present: 48 days<br>Absent: 3 days"))).toBeNull();
+  it("never overwrites attendance a teacher corrected, even in the app's own format", async () => {
+    const corrected = report(
+      "Present: 45 days<br>Absent: 3 days",
+      "Present: 42 days<br>Absent: 3 days"
+    );
+    expect(await attendanceSnapshot(db(), corrected)).toBeNull();
+    const rewritten = report("Ada missed the first week.", "Present: 42 days<br>Absent: 3 days");
+    expect(await attendanceSnapshot(db(), rewritten)).toBeNull();
+  });
+
+  it("leaves reports made before the app recorded its text alone", async () => {
     expect(
-      await attendanceSnapshot(db, { ...report("Present: 1 day<br>Absent: 0 days"), term_id: null })
+      await attendanceSnapshot(db(), report("Present: 42 days<br>Absent: 3 days", null))
+    ).toBeNull();
+  });
+
+  it("leaves removed and up-to-date sections alone", async () => {
+    expect(await attendanceSnapshot(db(), report(null))).toBeNull();
+    expect(await attendanceSnapshot(db(), report("Present: 48 days<br>Absent: 3 days"))).toBeNull();
+    expect(
+      await attendanceSnapshot(db(), {
+        ...report("Present: 1 day<br>Absent: 0 days"),
+        term_id: null,
+      })
     ).toBeNull();
   });
 
   it("uses school days for absences when the school has set them", async () => {
-    const db = fakeDb({
-      classrooms: [{ school_id: "school" }],
-      school_terms: [{ ...term, school_days: 55 }],
-      attendance_records: attendanceRows(48, 3),
-    });
-    const result = await attendanceSnapshot(db, report("Present: 42 days<br>Absent: 3 days"));
+    const result = await attendanceSnapshot(db(55), report("Present: 42 days<br>Absent: 3 days"));
     expect(result?.sections[0].paragraphs[0].html).toBe(
       "Present: 48 days<br>Absent: 7 days<br>School days this term: 55"
     );
+  });
+});
+
+describe("saving a report from the editor", () => {
+  const saved = report("Present: 42 days<br>Absent: 3 days");
+  const withAttendance = (html: string) =>
+    saved.sections.map((section) =>
+      section.heading === "Attendance"
+        ? { ...section, paragraphs: [{ id: "p-attendance-t1", html }] }
+        : section
+    );
+
+  it("keeps refreshing when the save carries the app's own refreshed attendance", async () => {
+    const meta = await attendanceMetaAfterSave(
+      db(),
+      saved,
+      withAttendance("Present: 48 days<br>Absent: 3 days")
+    );
+    expect(meta?.Attendance).toEqual({
+      type: "manual_text",
+      autoHtml: "Present: 48 days<br>Absent: 3 days",
+    });
+  });
+
+  it("treats any other change as the teacher's, so it stops refreshing", async () => {
+    expect(
+      await attendanceMetaAfterSave(
+        db(),
+        saved,
+        withAttendance("Present: 50 days<br>Absent: 1 day")
+      )
+    ).toBeNull();
+    const after = { ...saved, sections: withAttendance("Present: 50 days<br>Absent: 1 day") };
+    expect(await attendanceSnapshot(db(), after)).toBeNull();
+  });
+
+  it("does not take back a section a teacher already edited", async () => {
+    const edited = report(
+      "Present: 45 days<br>Absent: 3 days",
+      "Present: 42 days<br>Absent: 3 days"
+    );
+    expect(
+      await attendanceMetaAfterSave(
+        db(),
+        edited,
+        withAttendance("Present: 48 days<br>Absent: 3 days")
+      )
+    ).toBeNull();
   });
 });

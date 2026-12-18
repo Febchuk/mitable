@@ -10,6 +10,7 @@ import { reportAiScoringEnabled } from "@/lib/feature-flags";
 import { directorComments } from "@/lib/reports/director-comment";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import { fieldPayloadToReadableText } from "@/lib/reports/template-field-payload";
+import { attendanceMetaAfterSave } from "@/lib/reports/attendance-snapshot";
 import { describeAuditedReportChanges, summarizeReportChanges } from "@/lib/audit/report-changes";
 
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -47,7 +48,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const { data: existing } = await supabase
     .from("reports")
     .select(
-      "id, status, report_type, updated_at, title, classroom_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
+      "id, status, report_type, updated_at, title, classroom_id, student_id, term_id, sections, section_meta, created_by_user_id, students!inner(school_id)"
     )
     .eq("id", id)
     .maybeSingle();
@@ -126,7 +127,24 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (parsed.data.title !== undefined) update.title = parsed.data.title;
   if (parsed.data.body !== undefined) update.body = parsed.data.body;
-  if (parsed.data.sections !== undefined) update.sections = parsed.data.sections;
+  if (parsed.data.sections !== undefined) {
+    update.sections = parsed.data.sections;
+    // The editor shows refreshed attendance; saving that back keeps it the app's text,
+    // so it keeps refreshing. A person's own change is left for them (see attendanceSnapshot).
+    const attendanceMeta = await attendanceMetaAfterSave(
+      supabase,
+      {
+        report_type: reportType,
+        term_id: (existing as unknown as { term_id?: string | null }).term_id ?? null,
+        student_id: (existing as unknown as { student_id: string }).student_id,
+        classroom_id: existing.classroom_id,
+        sections: savedSections,
+        section_meta: meta,
+      },
+      parsed.data.sections
+    );
+    if (attendanceMeta) update.section_meta = attendanceMeta;
+  }
   // Never let a body-only write bypass the protected structured comment.
   if (
     protectedSections.length &&

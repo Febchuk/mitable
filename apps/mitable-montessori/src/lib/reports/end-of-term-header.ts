@@ -50,47 +50,67 @@ export function attendanceSectionText(totals: ReturnType<typeof termAttendanceTo
   return lines.join("\n");
 }
 
-/** Put (or replace) the Attendance section at the top of an end-of-term report. */
+/** The attendance text the app last wrote into this report, if it wrote one. */
+export function attendanceAutoHtml(sectionMeta: SectionMeta | null | undefined): string | null {
+  const meta = sectionMeta?.[ATTENDANCE_HEADING];
+  return meta?.type === "manual_text" && typeof meta.autoHtml === "string" ? meta.autoHtml : null;
+}
+
+/** The Attendance section's text as one string, for comparing with `autoHtml`. */
+export function attendanceHtml(sections: Section[] | null | undefined): string | null {
+  const section = (sections ?? []).find((s) => s.heading === ATTENDANCE_HEADING);
+  return section ? section.paragraphs.map((p) => p.html).join("<br>") : null;
+}
+
+/**
+ * True when a person has changed the Attendance section since the app wrote it, or the
+ * app never recorded what it wrote (reports made before this was tracked). Those are left
+ * alone: a teacher's corrected numbers win over the attendance marks.
+ */
+export function attendanceEditedByPerson(
+  sections: Section[] | null | undefined,
+  sectionMeta: SectionMeta | null | undefined
+): boolean {
+  const current = attendanceHtml(sections);
+  if (current === null) return false;
+  return attendanceAutoHtml(sectionMeta) !== current;
+}
+
+/**
+ * Put (or replace) the Attendance section at the top of an end-of-term report, and
+ * remember the text so later refreshes can tell it apart from a person's edit.
+ * With `keepEdits`, a section a person has changed is returned untouched (`kept: true`).
+ */
 export function withAttendanceSection<S extends Section>(
   sections: S[],
   sectionMeta: SectionMeta,
   termId: string,
-  text: string
-): { sections: S[]; sectionMeta: SectionMeta } {
+  text: string,
+  options: { keepEdits?: boolean } = {}
+): { sections: S[]; sectionMeta: SectionMeta; kept: boolean } {
+  if (options.keepEdits && attendanceEditedByPerson(sections, sectionMeta)) {
+    return { sections, sectionMeta, kept: true };
+  }
+  const html = plainTextToReportParagraphHtml(text);
   const section = {
     id: `s-attendance-${termId}`,
     heading: ATTENDANCE_HEADING,
-    paragraphs: [{ id: `p-attendance-${termId}`, html: plainTextToReportParagraphHtml(text) }],
+    paragraphs: [{ id: `p-attendance-${termId}`, html }],
   } as S;
   const existing = sections.findIndex((s) => s.heading === ATTENDANCE_HEADING);
   const next =
     existing >= 0
-      ? sections.map((s, i) => (i === existing ? { ...s, paragraphs: section.paragraphs } : s))
+      ? sections.map((s, i) =>
+          i === existing
+            ? { ...s, paragraphs: [{ id: s.paragraphs[0]?.id ?? section.paragraphs[0].id, html }] }
+            : s
+        )
       : [section, ...sections];
   // Written text the head of learning can correct before publishing; the writing
   // assistant leaves manual_text sections alone when it redrafts a report.
   return {
     sections: next,
-    sectionMeta: { ...sectionMeta, [ATTENDANCE_HEADING]: { type: "manual_text" } },
+    sectionMeta: { ...sectionMeta, [ATTENDANCE_HEADING]: { type: "manual_text", autoHtml: html } },
+    kept: false,
   };
-}
-
-const GENERATED_ATTENDANCE_LINE =
-  /^(?:(?:Present|Absent): \d+ days?|School days this term: \d+|Half days \(counted as present\): \d+)$/;
-
-/**
- * True when an Attendance section still holds the text the app wrote (only the standard
- * Present / Absent / School days / Half days lines). Text a person rewrote is left alone.
- */
-export function isGeneratedAttendanceHtml(html: string): boolean {
-  const lines = html
-    .split(/<br\s*\/?>|<\/p>|\n/i)
-    .map((line) =>
-      line
-        .replace(/<[^>]*>/g, "")
-        .replace(/&nbsp;/g, " ")
-        .trim()
-    )
-    .filter(Boolean);
-  return lines.length > 0 && lines.every((line) => GENERATED_ATTENDANCE_LINE.test(line));
 }

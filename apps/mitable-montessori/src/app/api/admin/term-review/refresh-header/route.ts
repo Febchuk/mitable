@@ -35,6 +35,7 @@ export async function POST(req: Request) {
     (row) => (UNSENT_STATUSES as readonly string[]).includes(row.status)
   );
   let updated = 0;
+  let kept = 0;
   const skipped: string[] = [];
   for (const row of rows) {
     const { data: report } = await db
@@ -53,8 +54,11 @@ export async function POST(req: Request) {
       (report.sections ?? []) as Section[],
       (report.section_meta ?? {}) as SectionMeta,
       termId,
-      header.attendanceText
+      header.attendanceText,
+      // Attendance a teacher or admin corrected by hand is theirs; only the title updates.
+      { keepEdits: true }
     );
+    if (next.kept) kept++;
     const { data: saved, error } = await db
       .from("reports")
       .update({
@@ -96,7 +100,13 @@ export async function POST(req: Request) {
     actor_role: auth.user.role,
     action: "term_review.refresh_header",
     target_table: "reports",
-    metadata: { classroom_id: classroomId, term_id: termId, updated, skipped: skipped.length },
+    metadata: {
+      classroom_id: classroomId,
+      term_id: termId,
+      updated,
+      skipped: skipped.length,
+      kept_hand_edited_attendance: kept,
+    },
   });
-  return NextResponse.json({ updated, skipped: skipped.length });
+  return NextResponse.json({ updated, skipped: skipped.length, keptEdited: kept });
 }

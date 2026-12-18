@@ -96,7 +96,12 @@ export type TemplateSectionRow = z.infer<typeof TemplateSectionRowSchema>;
 
 export type SectionMetaEntry =
   | { type: "text" }
-  | { type: "manual_text" }
+  /**
+   * `autoHtml` is the exact text the app last wrote into a code-managed section such
+   * as Attendance. While the section still reads exactly that, the app may refresh
+   * it; once a person changes it, the app leaves it alone.
+   */
+  | { type: "manual_text"; autoHtml?: string }
   | { type: "hardcoded" }
   | { type: "checklist"; options: string[] }
   | { type: "single_select"; options: string[] }

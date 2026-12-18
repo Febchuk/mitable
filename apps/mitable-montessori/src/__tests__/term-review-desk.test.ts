@@ -232,7 +232,7 @@ it("does not publish a draft edited after the preview", async () => {
 
 it("updates titles and attendance on unpublished reports only", async () => {
   const response = await refreshHeader(json({ classroomId: ROOM, termId: TERM }));
-  expect(await response.json()).toEqual({ updated: 1, skipped: 0 });
+  expect(await response.json()).toEqual({ updated: 1, skipped: 0, keptEdited: 0 });
   const draft = fixture.tables.reports.find((row) => row.id === DRAFT)!;
   expect(draft.title).toBe("End of Term Report · Session 2026/2027 · Term I");
   const sections = draft.sections as Array<{ heading: string; paragraphs: { html: string }[] }>;
@@ -240,6 +240,27 @@ it("updates titles and attendance on unpublished reports only", async () => {
   expect(sections[0].paragraphs[0].html).toContain("Present: 39 days");
   expect(sections[0].paragraphs[0].html).toContain("Absent: 23 days");
   expect(fixture.tables.reports.find((row) => row.id === SENT)!.title).toBe("Already published");
+});
+
+it("keeps attendance a teacher corrected by hand when refreshing the header", async () => {
+  const draft = fixture.tables.reports.find((row) => row.id === DRAFT)!;
+  draft.sections = [
+    {
+      id: "s-attendance",
+      heading: "Attendance",
+      paragraphs: [{ id: "p-attendance", html: "Present: 60 days<br>Absent: 2 days" }],
+    },
+    ...(draft.sections as unknown[]),
+  ];
+  draft.section_meta = {
+    ...(draft.section_meta as object),
+    Attendance: { type: "manual_text", autoHtml: "Present: 30 days<br>Absent: 2 days" },
+  };
+  const response = await refreshHeader(json({ classroomId: ROOM, termId: TERM }));
+  expect(await response.json()).toEqual({ updated: 1, skipped: 0, keptEdited: 1 });
+  expect(draft.title).toBe("End of Term Report · Session 2026/2027 · Term I");
+  const sections = draft.sections as Array<{ heading: string; paragraphs: { html: string }[] }>;
+  expect(sections[0].paragraphs[0].html).toBe("Present: 60 days<br>Absent: 2 days");
 });
 
 it("lets only an admin correct a grade, recomputes the total, and refuses stale edits", async () => {
