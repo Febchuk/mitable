@@ -87,7 +87,9 @@ export function ClassroomReportTemplates({ classroomId }: { classroomId: string 
         Report templates
       </div>
       <p style={{ margin: "0 0 8px", fontSize: 12, color: "var(--color-ink-secondary)" }}>
-        The layout this class uses for each kind of report.{" "}
+        The layout this class uses for each kind of report. Picking one rewrites the class&apos;s
+        unsent reports to it, with only its sections; teachers can still delete any section
+        afterwards.{" "}
         <Link href="/admin/report-templates" className="underline">
           Edit templates
         </Link>
@@ -130,6 +132,23 @@ export function ClassroomReportTemplates({ classroomId }: { classroomId: string 
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  className="tap underline"
+                  disabled={busyKind === kind}
+                  onClick={() => void choose(kind, state.templateId)}
+                  style={{
+                    marginTop: 4,
+                    padding: 0,
+                    border: 0,
+                    background: "none",
+                    fontSize: 12,
+                    color: "var(--color-ink-secondary)",
+                    cursor: "pointer",
+                  }}
+                >
+                  Apply again to unsent reports
+                </button>
               </div>
             );
           })}
