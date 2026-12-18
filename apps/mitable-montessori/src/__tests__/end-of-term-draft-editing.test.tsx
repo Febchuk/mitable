@@ -433,8 +433,26 @@ describe("Director's comment", () => {
     expect(screen.getByText(/added before the report is published/i)).toBeTruthy();
   });
 
-  it("does not let a teacher remove the director's comment field", async () => {
+  it("lets a teacher remove the director's comment on an end-of-term report", async () => {
     const { report } = await openReport();
+    const sections = structuredClone(report.sections!) as any[];
+    sections.splice(
+      sections.findIndex((s: any) => s.heading === DIRECTOR_COMMENT_HEADING),
+      1
+    );
+    const patched = await patchReport(
+      new Request("http://localhost", { method: "PATCH", body: JSON.stringify({ sections }) }),
+      { params: Promise.resolve({ id: reportId }) }
+    );
+    expect(patched.status).toBe(200);
+  });
+
+  it("does not let a teacher remove the director's comment on other reports", async () => {
+    stored().report_type = "daily";
+    const res = await getReportRoute(new Request("http://localhost"), {
+      params: Promise.resolve({ id: reportId }),
+    });
+    const { report } = (await res.json()) as { report: ReportDetailRow };
     const sections = structuredClone(report.sections!) as any[];
     sections.splice(
       sections.findIndex((s: any) => s.heading === DIRECTOR_COMMENT_HEADING),

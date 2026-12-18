@@ -4,9 +4,6 @@ import {
   mergeTermHistory,
   refreshConfiguredTermHistory,
 } from "@/lib/reports/term-history";
-import { termSkillsSection } from "@/lib/reports/term-skills";
-import { withDirectorComment } from "@/lib/reports/director-comment";
-import { withTermFeedback } from "@/lib/reports/term-feedback";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireUser, requireTeacherForClassroom } from "@/lib/api/auth";
@@ -148,25 +145,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       periodStart: report.period_start || report.report_date,
       periodEnd: report.period_end || report.report_date,
     });
+    // The report got its highlights, skills, feedback and director blocks when it
+    // was created. Redrafting only refreshes what is still there, so a section
+    // someone removed stays removed.
     const merged = mergeTermHistory(
       { sections: report.sections ?? [], sectionMeta: report.section_meta ?? {} },
-      built
+      built,
+      { addMissing: false }
     );
     report.sections = merged.sections;
     report.section_meta = merged.sectionMeta;
-    if (
-      !report.sections.some(
-        (section: { heading: string }) =>
-          report.section_meta[section.heading]?.type === "term_skills"
-      )
-    ) {
-      report.sections.push(termSkillsSection());
-      report.section_meta["Skills report"] = { type: "term_skills" };
-    }
-    const feedback = withTermFeedback(report.sections, report.section_meta);
-    const withDirector = withDirectorComment(feedback.sections, feedback.sectionMeta);
-    report.sections = withDirector.sections;
-    report.section_meta = withDirector.sectionMeta;
   }
   // Generation can take time: never overwrite a review or send that landed meanwhile.
   const persistDraft = (values: Record<string, unknown>) => {

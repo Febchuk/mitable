@@ -1,6 +1,7 @@
 import { elementaryGradeSnapshot } from "./elementary-grade-snapshot";
 import { canPublishEndOfTerm } from "./publication-access";
 import { termProgressSnapshot } from "./term-progress-snapshot";
+import { templateLayoutSnapshot } from "./template-layout";
 import { refreshBundledSenSections } from "./sen-bundle";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ReportReviewActionType, ReportStatus } from "@/lib/schemas/report";
@@ -105,12 +106,22 @@ async function applyTransition(
   }
 
   if (action === "sent") {
-    const progress = await termProgressSnapshot(ctx.supabase, report);
+    // What goes to parents follows the template as it is at sending time.
+    const layout = await templateLayoutSnapshot(ctx.supabase, {
+      ...report,
+      sections: (update.sections as typeof report.sections | undefined) ?? report.sections,
+    });
+    if (layout) Object.assign(update, layout);
+    const progress = await termProgressSnapshot(ctx.supabase, {
+      ...report,
+      sections: layout?.sections ?? report.sections,
+      section_meta: layout?.section_meta ?? report.section_meta,
+    });
     if (progress) Object.assign(update, progress);
     const grades = await elementaryGradeSnapshot(ctx.supabase, {
       ...report,
-      sections: progress?.sections ?? report.sections,
-      section_meta: progress?.section_meta ?? report.section_meta,
+      sections: progress?.sections ?? layout?.sections ?? report.sections,
+      section_meta: progress?.section_meta ?? layout?.section_meta ?? report.section_meta,
     });
     if (grades) Object.assign(update, grades);
   }
@@ -264,6 +275,9 @@ export async function sendReport(
     const bundled = await refreshBundledSenSections(ctx.supabase, snapshot);
     if (bundled) snapshot.sections = bundled;
   }
+  const layout =
+    source.status === "sent" ? null : await templateLayoutSnapshot(ctx.supabase, snapshot);
+  if (layout) snapshot = { ...snapshot, ...layout };
   const progress =
     source.status === "sent" ? null : await termProgressSnapshot(ctx.supabase, snapshot);
   if (progress) snapshot = { ...snapshot, ...progress };

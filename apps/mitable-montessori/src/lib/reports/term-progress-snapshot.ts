@@ -1,7 +1,6 @@
-import { termSkillsSection } from "./term-skills";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SectionMeta } from "@/lib/report-templates/sections";
-import { refreshDefaultTemplateProgressSections } from "./default-template";
+import { refreshDefaultTemplateProgressSections, separateSenSections } from "./default-template";
 
 /** Keep the term grid current until sending, without regenerating teachers' prose. */
 export async function termProgressSnapshot(
@@ -39,10 +38,6 @@ export async function termProgressSnapshot(
         sections.some((section) => section.heading === heading)
       )
     );
-    if (!sections.some((section) => sectionMeta[section.heading]?.type === "term_skills")) {
-      sections = [...sections, termSkillsSection()];
-      sectionMeta = { ...sectionMeta, "Skills report": { type: "term_skills" } };
-    }
   }
   if (
     report.period_start &&
@@ -58,6 +53,7 @@ export async function termProgressSnapshot(
       sectionMeta,
       reportingPeriod: "end_of_term",
     });
+    ({ sections, sectionMeta } = separateSenSections(sections, sectionMeta));
   }
   return { sections, section_meta: sectionMeta };
 }

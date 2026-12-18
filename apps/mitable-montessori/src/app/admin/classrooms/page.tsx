@@ -78,6 +78,7 @@ import {
   adminSplitRailStyle,
 } from "@/components/admin/split-pane-layout";
 import { adminFetch } from "@/lib/visibility/reveal-hidden";
+import { ClassroomReportTemplates } from "@/components/admin/classroom-report-templates";
 import { ChildEditorDialog } from "@/components/admin/child-editor-dialog";
 
 type AdminChild = {
@@ -1642,6 +1643,10 @@ function ClassroomSettingsSection({
               />
             </SettingsCard>
           ) : null}
+
+          <SettingsCard>
+            <ClassroomReportTemplates classroomId={classroom.id} />
+          </SettingsCard>
         </div>
       )}
     </div>

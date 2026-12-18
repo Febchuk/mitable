@@ -101,7 +101,8 @@ export type SectionMetaEntry =
   | { type: "checklist"; options: string[] }
   | { type: "single_select"; options: string[] }
   | { type: "curriculum"; program: CurriculumProgram }
-  | { type: "progress_topic"; topicId: string }
+  /** `sen` marks the special educational needs subject, kept apart from the curriculum. */
+  | { type: "progress_topic"; topicId: string; sen?: boolean }
   | { type: "term_history"; reportType?: "daily" | "sen" | "incident" | "project" }
   | { type: "progress_summary" }
   | { type: "term_skills" }

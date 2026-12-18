@@ -931,7 +931,9 @@ function SubjectBlock({ block }: { block: Extract<ReportPdfBlock, { kind: "subje
   return (
     <View style={s.subjectBlock}>
       <View style={s.subjectHeadingRow} wrap={false} minPresenceAhead={84}>
-        <Text style={s.subjectIndex}>{String(block.index).padStart(2, "0")}</Text>
+        {block.index > 0 ? (
+          <Text style={s.subjectIndex}>{String(block.index).padStart(2, "0")}</Text>
+        ) : null}
         <Text style={s.subjectHeading}>{block.heading}</Text>
       </View>
 

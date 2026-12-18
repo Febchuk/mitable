@@ -8,6 +8,7 @@ import { REPORTABLE_PROGRESS_STATUSES } from "@/lib/progress/marking-schemas";
 import { schemaForStatus, PROGRESS_LEVELS } from "@/lib/progress/marking-schemas";
 import { encodeProgressTopic, type ProgressTopicRow } from "@/lib/reports/progress-topic-payload";
 import { TERM_FEEDBACK_FIELDS } from "@/lib/reports/term-feedback";
+import { isTopicCommentsHeading as isCommentsHeading } from "@/lib/reports/default-classroom-report";
 
 /** Legacy sentinel — still accepted when creating reports from old clients. */
 export const DEFAULT_REPORT_TEMPLATE_ID = "__default__";
@@ -347,6 +348,67 @@ function rowsForTopic(
   return rows;
 }
 
+/** The special educational needs subject is marked on the progress page but reported on its own. */
+export function isSenSubjectName(name: string): boolean {
+  return /\bspecial educational needs\b/i.test(name) || /^\s*sen\s*$/i.test(name);
+}
+
+/** A child gets an SEN section only when they are in an SEN group or have SEN reports. */
+export async function studentHasSenSupport(
+  supabase: SupabaseClient,
+  studentId: string
+): Promise<boolean> {
+  const today = new Date().toISOString().slice(0, 10);
+  const [groups, reports] = await Promise.all([
+    supabase.from("sen_report_group_members").select("left_on").eq("student_id", studentId),
+    supabase.from("sen_daily_reports").select("id").eq("student_id", studentId).limit(1),
+  ]);
+  if (groups.error) throw new Error(groups.error.message);
+  if (reports.error) throw new Error(reports.error.message);
+  const activeGroup = ((groups.data ?? []) as Array<{ left_on: string | null }>).some(
+    (row) => !row.left_on || row.left_on >= today
+  );
+  return activeGroup || (reports.data ?? []).length > 0;
+}
+
+/**
+ * Marks SEN progress sections as their own block and moves them, with their
+ * comments, after the curriculum subjects.
+ */
+export function separateSenSections(
+  sections: ReportSection[],
+  sectionMeta: SectionMeta
+): { sections: ReportSection[]; sectionMeta: SectionMeta } {
+  const meta = { ...sectionMeta };
+  const sen: ReportSection[] = [];
+  const rest: ReportSection[] = [];
+  for (let i = 0; i < sections.length; i++) {
+    const section = sections[i];
+    const entry = meta[section.heading];
+    if (entry?.type === "progress_topic" && isSenSubjectName(section.heading)) {
+      meta[section.heading] = { ...entry, sen: true };
+      sen.push(section);
+      const next = sections[i + 1];
+      if (next && isCommentsHeading(next.heading)) {
+        sen.push(next);
+        i++;
+      }
+      continue;
+    }
+    rest.push(section);
+  }
+  if (!sen.length) return { sections, sectionMeta };
+  let lastSubject = -1;
+  rest.forEach((section, index) => {
+    if (meta[section.heading]?.type === "progress_topic") {
+      lastSubject = index;
+      if (isCommentsHeading(rest[index + 1]?.heading ?? "")) lastSubject = index + 1;
+    }
+  });
+  const at = lastSubject + 1;
+  return { sections: [...rest.slice(0, at), ...sen, ...rest.slice(at)], sectionMeta: meta };
+}
+
 export type DefaultTemplateBuildResult = {
   sections: ReportSection[];
   sectionMeta: SectionMeta;
@@ -383,13 +445,20 @@ export async function buildDefaultReportSections(
       reportingPeriod === "end_of_term"
     ),
   ]);
+  const senSupport = subjects.some((s) => isSenSubjectName(s.name))
+    ? await studentHasSenSupport(supabase, args.studentId)
+    : false;
 
   const sections: ReportSection[] = [];
   const sectionMeta: SectionMeta = {};
   const sectionGuidance: Record<string, string> = {};
   let idx = 0;
 
-  const subjectsWithActivity = subjects.filter((s) => rowsForSubject(s, bySubtopic).length > 0);
+  // SEN comes last and only for children receiving SEN support.
+  const subjectsWithActivity = [
+    ...subjects.filter((s) => !isSenSubjectName(s.name)),
+    ...(senSupport ? subjects.filter((s) => isSenSubjectName(s.name)) : []),
+  ].filter((s) => rowsForSubject(s, bySubtopic).length > 0);
 
   if (subjectsWithActivity.length === 0) {
     const heading = "Curriculum progress";
@@ -406,7 +475,9 @@ export async function buildDefaultReportSections(
       const gridHeading = subject.name;
       const gridSlug = sectionSlug(gridHeading, idx);
       const rows = rowsForSubject(subject, bySubtopic);
-      sectionMeta[gridHeading] = { type: "progress_topic", topicId: subject.id };
+      sectionMeta[gridHeading] = isSenSubjectName(subject.name)
+        ? { type: "progress_topic", topicId: subject.id, sen: true }
+        : { type: "progress_topic", topicId: subject.id };
       sections.push({
         id: `s-${idx}-${gridSlug}`,
         heading: gridHeading,
@@ -452,6 +523,9 @@ export async function refreshDefaultTemplateProgressSections(
   }
 ): Promise<ReportSection[]> {
   const subjects = await loadClassroomSubjects(supabase, args.classroomId);
+  const senSupport = subjects.some((s) => isSenSubjectName(s.name))
+    ? await studentHasSenSupport(supabase, args.studentId)
+    : false;
   const subjectById = new Map(subjects.map((s) => [s.id, s] as const));
   const bySubtopic = await loadPeriodProgressBySubtopic(
     supabase,
@@ -487,7 +561,9 @@ export async function refreshDefaultTemplateProgressSections(
         ),
       };
     }
-    const rows = rowsForSubject(subject, bySubtopic);
+    // Marks on the SEN subject stay off the report of a child without SEN support.
+    const rows =
+      isSenSubjectName(subject.name) && !senSupport ? [] : rowsForSubject(subject, bySubtopic);
     return {
       ...section,
       paragraphs: section.paragraphs.map((p, i) =>

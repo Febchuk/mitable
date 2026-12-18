@@ -203,7 +203,9 @@ function SubjectBlock({ block }: { block: Extract<ReportPdfBlock, { kind: "subje
   return (
     <section>
       <div className="flex items-baseline gap-3 border-b border-border-strong pb-3">
-        <span className="label-cap text-ink-muted">{String(block.index).padStart(2, "0")}</span>
+        {block.index > 0 ? (
+          <span className="label-cap text-ink-muted">{String(block.index).padStart(2, "0")}</span>
+        ) : null}
         <h2 className="text-sm font-bold uppercase tracking-[0.12em] text-ink">{block.heading}</h2>
       </div>
       <div className="mt-4 space-y-5">

@@ -24,6 +24,7 @@ import { ToddlerDailyLogSummary } from "@/components/montessori/toddler-daily-lo
 import { TermSkillsField } from "./term-skills-field";
 import { ExamGradeSummary } from "@/components/montessori/exam-grade-summary";
 import { isDirectorComment } from "@/lib/reports/director-comment";
+import { withoutEmptyDataSections } from "@/lib/reports/empty-data-sections";
 import { getSchoolBranding } from "@/lib/branding/school";
 
 const COMING_SOON = "Editing this section is coming soon — chat assistant will land first.";
@@ -133,8 +134,8 @@ export function ReportPane({
     setPendingFocusParagraphId(paragraphId);
   };
 
-  const onDeleteSection = (sectionId: string) => {
-    const sections = detail.sections.filter((s) => s.id !== sectionId);
+  const onDeleteSection = (...sectionIds: string[]) => {
+    const sections = detail.sections.filter((s) => !sectionIds.includes(s.id));
     onChange({ ...detail, sections });
   };
 
@@ -152,7 +153,7 @@ export function ReportPane({
   const sectionMeta = detail.templateSectionMeta ?? {};
 
   const sectionGroups = React.useMemo(
-    () => groupReportSections(detail.sections, sectionMeta),
+    () => groupReportSections(withoutEmptyDataSections(detail.sections, sectionMeta), sectionMeta),
     [detail.sections, sectionMeta]
   );
 
@@ -653,13 +654,57 @@ function groupReportSections(
       const next = sections[i + 1];
       const comments = next && isTopicCommentsHeading(next.heading) ? next : undefined;
       if (comments) i++;
-      subjectIndex++;
-      groups.push({ type: "subject", index: subjectIndex, grid: section, comments });
+      if (!meta.sen) subjectIndex++;
+      groups.push({ type: "subject", index: meta.sen ? 0 : subjectIndex, grid: section, comments });
       continue;
     }
     groups.push({ type: "plain", section });
   }
   return groups;
+}
+
+function SectionDeleteControl({ heading, onDelete }: { heading: string; onDelete: () => void }) {
+  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  return (
+    <div className="rd-section-actions">
+      {confirmingDelete ? (
+        <span className="rd-section-confirm" role="group" aria-label="Confirm delete section">
+          <span className="rd-section-confirm-label">Delete this section?</span>
+          <button
+            type="button"
+            className="rd-section-confirm-btn rd-section-confirm-yes"
+            onClick={() => {
+              onDelete();
+              ToastBus.push({ message: `Deleted "${heading}" section` });
+            }}
+            aria-label="Confirm delete"
+          >
+            <Check size={12} strokeWidth={2.5} />
+            Delete
+          </button>
+          <button
+            type="button"
+            className="rd-section-confirm-btn"
+            onClick={() => setConfirmingDelete(false)}
+            aria-label="Cancel delete"
+          >
+            <X size={12} strokeWidth={2.5} />
+            Cancel
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="rd-section-delete"
+          onClick={() => setConfirmingDelete(true)}
+          aria-label={`Delete ${heading} section`}
+          title="Delete section"
+        >
+          <Trash2 size={12} strokeWidth={2} />
+        </button>
+      )}
+    </div>
+  );
 }
 
 function SubjectTopicBlock({
@@ -670,6 +715,7 @@ function SubjectTopicBlock({
   pendingFocusParagraphId,
   onParagraphFocused,
   onParagraphCommit,
+  onDeleteSection,
   onAcceptGhostEdit,
   onDismissGhostEdit,
   readOnly = false,
@@ -681,7 +727,7 @@ function SubjectTopicBlock({
   pendingFocusParagraphId: string | null;
   onParagraphFocused: () => void;
   onParagraphCommit: (sectionId: string, paragraphId: string, html: string) => void;
-  onDeleteSection: (sectionId: string) => void;
+  onDeleteSection: (...sectionIds: string[]) => void;
   onDeleteParagraph: (sectionId: string, paragraphId: string) => void;
   onDiscussParagraph?: (sectionId: string, paragraphId: string) => void;
   onAcceptGhostEdit?: (sectionId: string) => void;
@@ -695,10 +741,23 @@ function SubjectTopicBlock({
 
   return (
     <section className="rd-subject-block">
-      <h2 className="rd-subject-heading">
-        <span className="rd-subject-index">{String(index).padStart(2, "0")}</span>
-        {gridSection.heading}
-      </h2>
+      <div className="rd-section-heading-row">
+        <h2 className="rd-subject-heading">
+          {index > 0 ? (
+            <span className="rd-subject-index">{String(index).padStart(2, "0")}</span>
+          ) : null}
+          {gridSection.heading}
+        </h2>
+        {readOnly ? null : (
+          <SectionDeleteControl
+            heading={gridSection.heading}
+            onDelete={() => {
+              // The subject's comments belong to it, so they go too.
+              onDeleteSection(gridSection.id, ...(commentsSection ? [commentsSection.id] : []));
+            }}
+          />
+        )}
+      </div>
 
       {fieldMeta?.type === "progress_topic" ? (
         <ProgressTopicGrid heading={gridSection.heading} html={gridHtml} variant="subject" />
@@ -809,7 +868,6 @@ function SectionBlock({
   onAcceptGhostEdit?: () => void;
   onDismissGhostEdit?: () => void;
 }) {
-  const [confirmingDelete, setConfirmingDelete] = React.useState(false);
   const [confirmingDeleteParagraphId, setConfirmingDeleteParagraphId] = React.useState<
     string | null
   >(null);
@@ -820,55 +878,16 @@ function SectionBlock({
     : null;
   const radioGroupName = React.useId();
   const dailyLogSection = section.heading.trim().toLowerCase() === "daily log";
-  const lockedSection =
-    fieldMeta?.type === "exam_grades" ||
-    fieldMeta?.type === "term_history" ||
-    dailyLogSection ||
-    directorSection;
+  // Any section can be removed from this report in edit mode, data-driven ones
+  // included. The director's comment stays with whoever may edit it.
+  const lockedSection = directorSection && !canEditDirectorComment;
 
   return (
     <div className="rd-section">
       <div className="rd-section-heading-row">
         <div className="rd-section-heading">{section.heading}</div>
         {!lockedSection && !readOnly ? (
-          <div className="rd-section-actions">
-            {confirmingDelete ? (
-              <span className="rd-section-confirm" role="group" aria-label="Confirm delete section">
-                <span className="rd-section-confirm-label">Delete this section?</span>
-                <button
-                  type="button"
-                  className="rd-section-confirm-btn rd-section-confirm-yes"
-                  onClick={() => {
-                    onDelete();
-                    ToastBus.push({ message: `Deleted "${section.heading}" section` });
-                  }}
-                  aria-label="Confirm delete"
-                >
-                  <Check size={12} strokeWidth={2.5} />
-                  Delete
-                </button>
-                <button
-                  type="button"
-                  className="rd-section-confirm-btn"
-                  onClick={() => setConfirmingDelete(false)}
-                  aria-label="Cancel delete"
-                >
-                  <X size={12} strokeWidth={2.5} />
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="rd-section-delete"
-                onClick={() => setConfirmingDelete(true)}
-                aria-label={`Delete ${section.heading} section`}
-                title="Delete section"
-              >
-                <Trash2 size={12} strokeWidth={2} />
-              </button>
-            )}
-          </div>
+          <SectionDeleteControl heading={section.heading} onDelete={onDelete} />
         ) : null}
       </div>
 

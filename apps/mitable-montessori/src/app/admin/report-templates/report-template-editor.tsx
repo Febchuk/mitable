@@ -231,12 +231,19 @@ export function ReportTemplateEditor({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(buildPayload()),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        reportsUpdated?: number;
+      };
       if (!res.ok) {
         ToastBus.push({ message: data.error || "Couldn't save" });
         return;
       }
-      ToastBus.push({ message: "Saved" });
+      ToastBus.push({
+        message: data.reportsUpdated
+          ? `Saved. Removed sections were also taken off ${data.reportsUpdated} unsent ${data.reportsUpdated === 1 ? "report" : "reports"}.`
+          : "Saved",
+      });
       router.refresh();
     } catch (error) {
       ToastBus.push({
