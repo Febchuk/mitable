@@ -195,9 +195,18 @@ export function ReportsListView({
         actions={isAdmin ? undefined : <NewReportTrigger />}
       />
 
-      <div style={{ padding: "16px 24px 0" }}>
+      <div
+        style={{
+          padding: "16px 24px 0",
+          display: "flex",
+          gap: 12,
+          flexWrap: "wrap",
+          alignItems: "flex-end",
+        }}
+      >
         <FilterSelect
           label="Class"
+          style={{ flex: "1 1 140px" }}
           value={classroomFilter}
           onChange={setClassroomFilter}
           options={[
@@ -205,7 +214,13 @@ export function ReportsListView({
             ...classrooms.map((room) => ({ value: room.id, label: room.name })),
           ]}
         />
-        <FilterSelect label="Show" value={filter} onChange={setFilter} options={selectFilters} />
+        <FilterSelect
+          label="Show"
+          value={filter}
+          onChange={setFilter}
+          options={selectFilters}
+          style={{ flex: "1 1 140px" }}
+        />
       </div>
 
       {/* Empty state */}
