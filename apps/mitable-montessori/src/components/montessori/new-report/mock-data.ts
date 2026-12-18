@@ -25,12 +25,19 @@ export type ReportKind = "Daily" | "Major" | "Incident";
 
 export type PickerReportKind = ReportKind | "SEN" | "Project";
 
+/** Report types teachers write for the whole class from one editor. */
+export function isClassReportKind(kind: PickerReportKind): kind is "Daily" | "Major" {
+  return kind === "Daily" || kind === "Major";
+}
+
 /** Submitted to /api/v1/reports. Audio + handwritten notes are no longer part
  *  of the new-report flow — the assistant drafts from the empty template. The
  *  backend still accepts `transcripts/notes/tokenMap`, so the trigger sends
  *  empty arrays for those fields. */
 export type NewReportPayload = {
-  childId: string;
+  /** Null for a whole-class start (Daily / End-of-term): the editor opens on
+   *  the first child and the teacher switches children from its dropdown. */
+  childId: string | null;
   /** Mirrors the chosen report type. */
   kind: PickerReportKind;
   /** Built-in sentinel or admin template uuid. */

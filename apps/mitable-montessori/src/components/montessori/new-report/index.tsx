@@ -21,6 +21,14 @@ function toneFor(id: string): Tone {
 
 type CapturedToday = Record<string, { voice: number; photos: number }>;
 
+/** First child (alphabetical) of the teacher's active class. */
+async function firstChildOfActiveClass(): Promise<string | null> {
+  const res = await fetch("/api/v1/roster", { credentials: "include" });
+  if (!res.ok) throw new Error("roster failed");
+  const json = (await res.json()) as { rows?: Array<{ id: string }> };
+  return json.rows?.[0]?.id ?? null;
+}
+
 type NewReportTriggerProps = {
   /** Controlled open state (e.g. hero CTA on reports landing). */
   open?: boolean;
@@ -83,14 +91,35 @@ export function NewReportTrigger({
   }, [open, loaded]);
 
   const onSubmit = React.useCallback(
-    async (payload: NewReportPayload) => {
+    async (picked: NewReportPayload) => {
+      let payload = picked;
+      if (payload.childId === null) {
+        // Whole-class start: open the editor on the first child of the active
+        // class. The editor's child dropdown takes it from there.
+        if (submitting) return;
+        setSubmitting(true);
+        try {
+          const firstChildId = await firstChildOfActiveClass();
+          if (!firstChildId) {
+            ToastBus.push({ message: "There are no children in this class yet." });
+            return;
+          }
+          payload = { ...payload, childId: firstChildId };
+        } catch {
+          ToastBus.push({ message: "Couldn't load your class. Try again." });
+          return;
+        } finally {
+          setSubmitting(false);
+        }
+      }
+      const childId = payload.childId as string;
       if (payload.kind === "Project") {
         setSubmitting(true);
         try {
           const response = await fetch("/api/v1/project-letters", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ childId: payload.childId }),
+            body: JSON.stringify({ childId }),
           });
           const json = await response.json();
           if (!response.ok) throw new Error(json.error ?? "Couldn't create project letter");
@@ -107,7 +136,7 @@ export function NewReportTrigger({
       }
       if (payload.kind === "SEN") {
         setOpen(false);
-        router.push(`/app/sen?child=${encodeURIComponent(payload.childId)}`);
+        router.push(`/app/sen?child=${encodeURIComponent(childId)}`);
         return;
       }
       if (submitting) return;
@@ -121,7 +150,7 @@ export function NewReportTrigger({
           credentials: "include",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            childId: payload.childId,
+            childId,
             kind: payload.kind,
             templateId: payload.templateId,
             termId: payload.termId,
@@ -136,7 +165,7 @@ export function NewReportTrigger({
           return;
         }
         const json = (await res.json()) as { reportId: string };
-        const child = roster.find((c) => c.id === payload.childId);
+        const child = roster.find((c) => c.id === childId);
         ToastBus.push({
           message: child
             ? `Opening ${payload.kind === "Major" ? "end-of-term" : payload.kind.toLowerCase()} report for ${child.name.split(" ")[0]}…`

@@ -25,12 +25,15 @@ export function ReportWorkspace({
   // desktop, full-screen route on mobile) — no in-page drawer.
   return (
     <ReportDetail
+      // A new report (e.g. the next child from the class dropdown) gets a fresh editor.
+      key={report.id}
       report={report}
       backToReportsHref={backHref}
       variant={variant}
       schoolName={schoolName}
       canEditDirectorComment={canEditDirectorComment}
       chatMode="dock"
+      showClassSwitcher
     />
   );
 }

@@ -8,7 +8,11 @@ import { IncidentCaptureStep } from "./incident-capture-step";
 import { ReportTypePicker } from "./report-type-picker";
 import { ReportTermPicker } from "./report-term-picker";
 import { buildBuiltinReportTemplateId } from "@/lib/reports/default-template";
-import { type NewReportPayload, type PickerReportKind as ReportKind } from "./mock-data";
+import {
+  isClassReportKind,
+  type NewReportPayload,
+  type PickerReportKind as ReportKind,
+} from "./mock-data";
 
 type Step = 1 | 2 | 3 | 4;
 type CapturedToday = Record<string, { voice: number; photos: number }>;
@@ -55,12 +59,17 @@ export function NewReportMobile({
 
   if (!open) return null;
 
-  const submitPayload = (kind: ReportKind, incidentTranscript?: string, termId?: string) => {
-    if (!child) return;
+  // Daily and end-of-term reports open for the whole class; the editor's
+  // dropdown switches children. Other types still need one child up front.
+  const onlyKind = kinds?.length === 1 ? kinds[0] : null;
+  const startClassReport = (kind: "Daily" | "Major", termId?: string) =>
+    onSubmit({ childId: null, kind, termId, templateId: buildBuiltinReportTemplateId(kind) });
+
+  const submitForChild = (picked: PickerChild, kind: ReportKind, incidentTranscript?: string) => {
+    if (isClassReportKind(kind)) return;
     onSubmit({
-      childId: child.id,
+      childId: picked.id,
       kind,
-      termId,
       templateId:
         kind === "SEN"
           ? "__sen__"
@@ -71,35 +80,40 @@ export function NewReportMobile({
     });
   };
 
+  const typeStepVisible = step === 1 && !(onlyKind && !isClassReportKind(onlyKind));
+  const childKind: ReportKind | null =
+    reportKind ?? (onlyKind && !isClassReportKind(onlyKind) ? onlyKind : null);
+
   return (
     <div className="nr-mobile-fullscreen" role="dialog" aria-modal="true">
-      {step === 1 && (
+      {typeStepVisible && (
+        <Step2Type
+          reportKind={reportKind}
+          onPick={(kind) => {
+            setReportKind(kind);
+            if (kind === "Major") setStep(4);
+            else if (kind === "Daily") startClassReport("Daily");
+            else setStep(2);
+          }}
+          submitting={submitting}
+          kinds={kinds}
+          onClose={onClose}
+        />
+      )}
+      {(step === 2 || (step === 1 && !typeStepVisible)) && childKind && (
         <Step1Child
           child={child}
           query={query}
           setQuery={setQuery}
           onPick={(c) => {
             setChild(c);
-            setStep(2);
+            if (childKind === "Incident") setStep(3);
+            else submitForChild(c, childKind);
           }}
+          onBack={onlyKind ? undefined : () => setStep(1)}
           onClose={onClose}
           roster={roster}
           capturedToday={capturedToday}
-        />
-      )}
-      {step === 2 && child && (
-        <Step2Type
-          child={child}
-          reportKind={reportKind}
-          onPick={(kind) => {
-            setReportKind(kind);
-            if (kind === "Incident") setStep(3);
-            else if (kind === "Major") setStep(4);
-            else submitPayload(kind);
-          }}
-          submitting={submitting}
-          kinds={kinds}
-          onBack={() => setStep(1)}
         />
       )}
       {step === 3 && child && (
@@ -107,32 +121,32 @@ export function NewReportMobile({
           <IncidentCaptureStep
             childFirstName={child.name.split(" ")[0]}
             onBack={() => setStep(2)}
-            onContinue={(transcript) => submitPayload("Incident", transcript)}
+            onContinue={(transcript) => submitForChild(child, "Incident", transcript)}
             submitting={submitting}
           />
         </div>
       )}
-      {step === 4 && child && (
+      {step === 4 && (
         <>
           <div className="nr-m-head">
             <button
               type="button"
               className="nr-m-iconbtn"
-              onClick={() => setStep(2)}
+              onClick={() => setStep(1)}
               aria-label="Back to report type"
             >
               <ArrowLeft size={18} />
             </button>
-            <span className="nr-m-title">End-of-term report</span>
+            <span className="nr-m-title">End-of-term reports</span>
           </div>
           <div className="nr-m-page-head">
             <h1>Which term?</h1>
-            <p>For {child.name.split(" ")[0]}</p>
+            <p>You&rsquo;ll write each child&rsquo;s report from one editor.</p>
           </div>
           <div className="nr-m-body" style={{ padding: 20 }}>
             <ReportTermPicker
               submitting={submitting}
-              onContinue={(termId) => submitPayload("Major", undefined, termId)}
+              onContinue={(termId) => startClassReport("Major", termId)}
             />
           </div>
         </>
@@ -146,6 +160,7 @@ function Step1Child({
   query,
   setQuery,
   onPick,
+  onBack,
   onClose,
   roster,
   capturedToday,
@@ -154,6 +169,7 @@ function Step1Child({
   query: string;
   setQuery: (q: string) => void;
   onPick: (c: PickerChild) => void;
+  onBack?: () => void;
   onClose: () => void;
   roster: PickerChild[];
   capturedToday: CapturedToday;
@@ -167,16 +183,22 @@ function Step1Child({
     <>
       <div className="nr-m-head">
         <div className="nr-m-left">
-          <button type="button" className="nr-m-iconbtn" onClick={onClose} aria-label="Close">
-            <X size={18} strokeWidth={2} />
-          </button>
+          {onBack ? (
+            <button type="button" className="nr-m-iconbtn" onClick={onBack} aria-label="Back">
+              <ArrowLeft size={18} strokeWidth={2} />
+            </button>
+          ) : (
+            <button type="button" className="nr-m-iconbtn" onClick={onClose} aria-label="Close">
+              <X size={18} strokeWidth={2} />
+            </button>
+          )}
           <span className="nr-m-title">New report</span>
         </div>
-        <DotRail step={1} total={3} />
+        <DotRail step={2} total={2} />
       </div>
 
       <div className="nr-m-page-head">
-        <div className="nr-m-crest">first up ✿</div>
+        <div className="nr-m-crest">then ✿</div>
         <h1>Who&rsquo;s this for?</h1>
         <p>Type to filter, or pick from today&rsquo;s captures.</p>
       </div>
@@ -241,38 +263,33 @@ function Step1Child({
 
 function Step2Type({
   kinds,
-  child,
   reportKind,
   onPick,
   submitting,
-  onBack,
+  onClose,
 }: {
-  child: PickerChild;
   kinds?: ReportKind[];
   reportKind: ReportKind | null;
   onPick: (kind: ReportKind) => void;
   submitting?: boolean;
-  onBack: () => void;
+  onClose: () => void;
 }) {
   return (
     <>
       <div className="nr-m-head">
         <div className="nr-m-left">
-          <button type="button" className="nr-m-iconbtn" onClick={onBack} aria-label="Back">
-            <ArrowLeft size={18} strokeWidth={2} />
+          <button type="button" className="nr-m-iconbtn" onClick={onClose} aria-label="Close">
+            <X size={18} strokeWidth={2} />
           </button>
-          <div>
-            <span className="nr-m-title">For {child.name.split(" ")[0]}</span>
-            <div className="nr-m-subtitle">{child.age}</div>
-          </div>
+          <span className="nr-m-title">New report</span>
         </div>
-        <DotRail step={2} total={3} />
+        <DotRail step={1} total={2} />
       </div>
 
       <div className="nr-m-page-head">
-        <div className="nr-m-crest">report type</div>
+        <div className="nr-m-crest">first up ✿</div>
         <h1>What kind of report?</h1>
-        <p>We&rsquo;ll pull progress from their classroom curriculum.</p>
+        <p>Daily and end-of-term reports open for your whole class.</p>
       </div>
 
       <div className="nr-m-body">
@@ -280,12 +297,8 @@ function Step2Type({
       </div>
 
       <div className="nr-m-foot">
-        <button
-          type="button"
-          className="nr-m-btn-primary"
-          disabled={!reportKind || reportKind === "Incident" || submitting}
-        >
-          {submitting ? "Starting…" : "Tap a type above to continue"}
+        <button type="button" className="nr-m-btn-primary" disabled>
+          {submitting ? "Opening the editor…" : "Tap a type above to continue"}
           <ArrowRight size={14} strokeWidth={2.5} />
         </button>
       </div>
