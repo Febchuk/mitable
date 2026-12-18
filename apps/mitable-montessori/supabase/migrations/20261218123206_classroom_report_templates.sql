@@ -14,5 +14,5 @@ create index classroom_report_templates_template_id_idx
   on public.classroom_report_templates (template_id);
 alter table public.classroom_report_templates enable row level security;
 create policy classroom_report_templates_read on public.classroom_report_templates
-  for select using (school_id::text = auth.jwt() ->> 'school_id');
+  for select using (school_id = ((auth.jwt() ->> 'school_id'))::uuid);
 revoke insert, update, delete on public.classroom_report_templates from anon, authenticated;
