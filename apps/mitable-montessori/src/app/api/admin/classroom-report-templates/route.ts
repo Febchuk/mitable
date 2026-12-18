@@ -59,7 +59,8 @@ export async function GET(req: Request) {
       .select("kind, template_id")
       .eq("classroom_id", classroomId),
   ]);
-  if (templates.error) return NextResponse.json({ error: templates.error.message }, { status: 500 });
+  if (templates.error)
+    return NextResponse.json({ error: templates.error.message }, { status: 500 });
   if (assigned.error) return NextResponse.json({ error: assigned.error.message }, { status: 500 });
 
   const group = classroomReportGroup(classroom.code);
@@ -77,8 +78,7 @@ export async function GET(req: Request) {
         options.find((row) => row.default_for === group) ??
         options.find((row) => row.default_for === "all") ??
         null;
-      const chosen =
-        (assigned.data ?? []).find((row) => row.kind === kind)?.template_id ?? null;
+      const chosen = (assigned.data ?? []).find((row) => row.kind === kind)?.template_id ?? null;
       return [
         kind,
         {
