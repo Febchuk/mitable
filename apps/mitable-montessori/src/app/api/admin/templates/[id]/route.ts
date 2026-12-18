@@ -6,6 +6,7 @@ import { createAdminClient } from "@/utils/supabase/admin";
 import { requireUser } from "@/lib/api/auth";
 import { auditLog } from "@/lib/audit/log";
 import { propagateTemplateRemovals } from "@/lib/reports/template-propagation";
+import { rewriteReportsToTemplate } from "@/lib/reports/template-layout";
 import { toAdminTemplateDto } from "@/lib/report-templates/admin-dto";
 import {
   DefaultClassroomGroupSchema,
@@ -102,7 +103,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   const { data: existing } = await admin
     .from("report_templates")
-    .select("id, school_id, logo_url, sections, section_meta")
+    .select("id, school_id, logo_url, sections, section_meta, section_guidance")
     .eq("id", id)
     .maybeSingle();
   if (!existing || (existing.school_id as string) !== auth.user.schoolId) {
@@ -163,6 +164,28 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
           section_meta: update.section_meta as SectionMeta,
         },
       });
+      // Sections the template gained are added, empty, to its unsent reports.
+      const before = new Set((existing.sections as string[] | null) ?? []);
+      const gained = new Set((update.sections as string[]).filter((h) => !before.has(h)));
+      if (gained.size) {
+        const added = await rewriteReportsToTemplate(admin, {
+          templateId: id,
+          template: {
+            sections: update.sections as string[],
+            section_meta: update.section_meta as SectionMeta,
+            section_guidance:
+              (update.section_guidance as Record<string, string> | undefined) ??
+              (existing.section_guidance as Record<string, string> | null) ??
+              {},
+          },
+          actorUserId: auth.user.userId,
+          reason: "template_section_removed",
+          add: gained,
+          schoolId: auth.user.schoolId,
+          where: { templateId: id },
+        });
+        propagated.reportsUpdated += added.reportsUpdated;
+      }
     } catch (err) {
       return NextResponse.json(
         {

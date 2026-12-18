@@ -3,7 +3,12 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/api/admin-auth";
 import { auditLog } from "@/lib/audit/log";
 import { createAdminClient } from "@/utils/supabase/admin";
-import { classroomReportGroup } from "@/lib/reports/configured-template";
+import {
+  classroomReportGroup,
+  findClassroomReportTemplate,
+} from "@/lib/reports/configured-template";
+import { rewriteReportsToTemplate } from "@/lib/reports/template-layout";
+import type { SectionMeta } from "@/lib/report-templates/sections";
 
 const KINDS = ["Daily", "Major", "Incident"] as const;
 const REPORT_TYPE: Record<(typeof KINDS)[number], string> = {
@@ -108,7 +113,6 @@ export async function PUT(req: Request) {
   const classroom = await classroomInSchool(db, classroomId, auth.user.schoolId);
   if (!classroom) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  let reportsMoved = 0;
   if (templateId === null) {
     const { error } = await db
       .from("classroom_report_templates")
@@ -146,17 +150,46 @@ export async function PUT(req: Request) {
       { onConflict: "classroom_id,kind" }
     );
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    // Unsent reports of this kind in the class move to the new template; they
-    // follow its sections the next time they are opened. Sent reports stay.
-    const { error: moveError, count } = await db
-      .from("reports")
-      .update({ template_id: templateId }, { count: "exact" })
-      .eq("classroom_id", classroomId)
-      .eq("report_type", REPORT_TYPE[kind])
-      .neq("status", "sent")
-      .not("template_id", "is", null);
-    if (moveError) return NextResponse.json({ error: moveError.message }, { status: 500 });
-    reportsMoved = count ?? 0;
+  }
+
+  // Every unsent report of this kind in the class is rewritten to the template
+  // the class now uses: only that template's sections, in its order, with
+  // anything taken out kept in report_section_removals. Sent reports stay.
+  let reportsMoved = 0;
+  try {
+    const now = await findClassroomReportTemplate(
+      db,
+      auth.user.schoolId,
+      kind,
+      classroom.code,
+      classroomId
+    );
+    if (now) {
+      const result = await rewriteReportsToTemplate(db, {
+        templateId: now.id,
+        template: {
+          sections: now.sections ?? [],
+          section_meta: (now.section_meta as SectionMeta | null) ?? {},
+          section_guidance: now.section_guidance ?? {},
+        },
+        actorUserId: auth.user.userId,
+        reason: "classroom_template_set",
+        schoolId: auth.user.schoolId,
+        add: "all",
+        where: { classroomId, reportType: REPORT_TYPE[kind] },
+        moveTo: true,
+      });
+      reportsMoved = result.reportsUpdated;
+    }
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error:
+          "The choice was saved, but some unsent reports were not updated. Save again to retry.",
+        details: err instanceof Error ? err.message : String(err),
+      },
+      { status: 500 }
+    );
   }
 
   await auditLog({
