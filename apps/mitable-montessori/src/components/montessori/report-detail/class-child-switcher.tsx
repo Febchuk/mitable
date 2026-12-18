@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Loader2, Users } from "lucide-react";
+import { Loader2, Users } from "lucide-react";
 import { ToastBus } from "../primitives";
 import { startNavigationFeedback } from "@/lib/navigation-feedback";
 import type { ClassChildEntry, ClassChildrenResponse } from "@/lib/reports/class-batch";
@@ -34,7 +34,7 @@ type LoadState =
 
 /**
  * Class bar for Daily and End-of-term reports. Lists every child in the
- * class; picking one (or Previous / Next) saves the current report, then
+ * class; picking one saves the current report, then
  * opens that child's report for the same day or term — starting it,
  * prefilled from progress, when nothing has been written yet.
  */
@@ -143,15 +143,6 @@ export function ClassChildSwitcher({
     }
   };
 
-  // Previous / Next skip children whose report can't be opened from here.
-  const step = (dir: 1 | -1) => {
-    for (let i = index + dir; i >= 0 && i < children.length; i += dir) {
-      if (canOpen(children[i], data, false)) return children[i];
-    }
-    return null;
-  };
-  const prev = index >= 0 ? step(-1) : null;
-  const next = index >= 0 ? step(1) : null;
   const typeLabel = data.kind === "major" ? "End-of-term reports" : "Daily reports";
 
   return (
@@ -164,16 +155,6 @@ export function ClassChildSwitcher({
         </span>
       </div>
       <div className="rd-class-bar-nav">
-        <button
-          type="button"
-          className="rd-btn rd-btn-secondary"
-          disabled={!prev || busy}
-          onClick={() => prev && void goTo(prev)}
-          aria-label={prev ? `Previous child: ${prev.name}` : "Previous child"}
-        >
-          <ChevronLeft size={15} strokeWidth={2} aria-hidden />
-          Previous
-        </button>
         <select
           aria-label="Switch child"
           value={studentId}
@@ -196,16 +177,6 @@ export function ClassChildSwitcher({
             );
           })}
         </select>
-        <button
-          type="button"
-          className="rd-btn rd-btn-secondary"
-          disabled={!next || busy}
-          onClick={() => next && void goTo(next)}
-          aria-label={next ? `Next child: ${next.name}` : "Next child"}
-        >
-          Next
-          <ChevronRight size={15} strokeWidth={2} aria-hidden />
-        </button>
         <span className="rd-class-bar-muted rd-class-bar-count">
           {index >= 0 ? `Child ${index + 1} of ${children.length}` : `${children.length} children`}
         </span>

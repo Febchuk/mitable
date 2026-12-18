@@ -75,3 +75,6 @@ state, one-child note, folder grouping). Full suite: 601 of 602 pass; the remain
 the pre-existing `term-review-desk-ui` zip-link test. `tsc` clean, `next build` passes.
 
 **Not verified:** no signed-in browser run from this environment; Mikun is checking on localhost.
+
+**Follow-up (Mikun):** Previous / Next removed from the class bar. The dropdown already shows every
+child and their status, so the extra buttons were redundant.
