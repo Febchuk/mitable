@@ -109,7 +109,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     reportsQuery = reportsQuery.eq("term_id", anchor.termId);
   }
 
-  const [{ data: reportRows }, { data: studentRows }, { data: reviewerRows }] = await Promise.all([
+  const [
+    { data: reportRows },
+    { data: studentRows },
+    { data: reviewerRows },
+    { data: classroomRow },
+  ] = await Promise.all([
     reportsQuery,
     supabase
       .from("students")
@@ -121,6 +126,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     isAdmin
       ? Promise.resolve({ data: [] as Array<{ report_id: string }> })
       : supabase.from("report_reviewers").select("report_id").eq("reviewer_user_id", userId),
+    supabase.from("classrooms").select("name").eq("id", anchor.classroomId).maybeSingle(),
   ]);
 
   const reviewerIds = new Set(
@@ -165,6 +171,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const body: ClassChildrenResponse = {
     kind: anchor.reportType as ClassBatchReportType,
     classroomId: anchor.classroomId,
+    classroomName: ((classroomRow as { name?: string } | null)?.name ?? null) || null,
     canCreate: !isAdmin,
     createRequest: {
       kind,

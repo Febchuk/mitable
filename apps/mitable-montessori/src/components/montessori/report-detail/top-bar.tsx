@@ -94,8 +94,8 @@ export function ReportTopBar({
             <span>All reports</span>
           </Link>
         ) : null}
-        {childSwitcherSlot}
       </div>
+      {childSwitcherSlot}
 
       <div className="rd-page-header-row">
         <div className="rd-page-header-left">

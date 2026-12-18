@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
+import { ChevronLeft, ChevronRight, Loader2, Users } from "lucide-react";
 import { ToastBus } from "../primitives";
 import { startNavigationFeedback } from "@/lib/navigation-feedback";
 import type { ClassChildEntry, ClassChildrenResponse } from "@/lib/reports/class-batch";
@@ -22,11 +23,20 @@ export function optionLabel(child: ClassChildEntry, canCreate: boolean): string 
   return canCreate ? `${child.name} · Not started` : `${child.name} · No report`;
 }
 
+function canOpen(child: ClassChildEntry, data: ClassChildrenResponse, current: boolean) {
+  return current || !!child.reportId || (data.canCreate && !child.status);
+}
+
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "error" }
+  | { kind: "ready"; data: ClassChildrenResponse };
+
 /**
- * Child dropdown for Daily and End-of-term reports. Every child in the class
- * is listed; picking one saves the current report, then opens that child's
- * report for the same day or term — starting it (prefilled from progress) when
- * nothing has been written yet.
+ * Class bar for Daily and End-of-term reports. Lists every child in the
+ * class; picking one (or Previous / Next) saves the current report, then
+ * opens that child's report for the same day or term — starting it,
+ * prefilled from progress, when nothing has been written yet.
  */
 export function ClassChildSwitcher({
   reportId,
@@ -42,31 +52,61 @@ export function ClassChildSwitcher({
   saveBeforeLeaving: () => Promise<boolean>;
 }) {
   const router = useRouter();
-  const [data, setData] = React.useState<ClassChildrenResponse | null>(null);
-  const [busy, setBusy] = React.useState(false);
+  const [state, setState] = React.useState<LoadState>({ kind: "loading" });
+  const [attempt, setAttempt] = React.useState(0);
+  const [busyMessage, setBusyMessage] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
+    setState({ kind: "loading" });
     fetch(`/api/v1/reports/${reportId}/class-children`, { credentials: "include" })
-      .then((res) => (res.ok ? (res.json() as Promise<ClassChildrenResponse>) : null))
-      .then((json) => {
-        if (!cancelled) setData(json);
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return (await res.json()) as ClassChildrenResponse;
+      })
+      .then((data) => {
+        if (!cancelled) setState({ kind: "ready", data });
       })
       .catch(() => {
-        if (!cancelled) setData(null);
+        if (!cancelled) setState({ kind: "error" });
       });
     return () => {
       cancelled = true;
     };
-  }, [reportId]);
+  }, [reportId, attempt]);
 
-  if (!data || data.children.length < 2) return null;
+  if (state.kind === "loading") {
+    return (
+      <div className="rd-class-bar" role="status">
+        <Loader2 size={14} className="rd-class-bar-spin" aria-hidden />
+        <span className="rd-class-bar-muted">Loading the class list…</span>
+      </div>
+    );
+  }
+  if (state.kind === "error") {
+    return (
+      <div className="rd-class-bar rd-class-bar--error" role="alert">
+        <span>Couldn&rsquo;t load the class list, so you can&rsquo;t switch children yet.</span>
+        <button
+          type="button"
+          className="rd-btn rd-btn-secondary"
+          onClick={() => setAttempt((n) => n + 1)}
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
 
-  const onChange = async (nextStudentId: string) => {
-    if (nextStudentId === studentId || busy) return;
-    const child = data.children.find((c) => c.studentId === nextStudentId);
-    if (!child) return;
-    setBusy(true);
+  const { data } = state;
+  const children = data.children;
+  const index = children.findIndex((c) => c.studentId === studentId);
+  const busy = busyMessage !== null;
+
+  const goTo = async (child: ClassChildEntry) => {
+    if (child.studentId === studentId || busy) return;
+    const firstName = child.name.split(" ")[0];
+    setBusyMessage(child.reportId ? `Opening ${firstName}'s report…` : null);
     try {
       if (!(await saveBeforeLeaving())) {
         ToastBus.push({ message: "Your last changes didn't save, so we stayed on this report." });
@@ -74,6 +114,9 @@ export function ClassChildSwitcher({
       }
       let targetId = child.reportId;
       if (!targetId) {
+        setBusyMessage(
+          `Starting ${firstName}'s report. This can take up to a minute while we pull in their progress.`
+        );
         const res = await fetch("/api/v1/reports", {
           method: "POST",
           credentials: "include",
@@ -88,9 +131,7 @@ export function ClassChildSwitcher({
         });
         const json = (await res.json().catch(() => ({}))) as { reportId?: string; error?: string };
         if (!res.ok || !json.reportId) {
-          ToastBus.push({
-            message: json.error || `Couldn't start ${child.name.split(" ")[0]}'s report.`,
-          });
+          ToastBus.push({ message: json.error || `Couldn't start ${firstName}'s report.` });
           return;
         }
         targetId = json.reportId;
@@ -98,37 +139,88 @@ export function ClassChildSwitcher({
       startNavigationFeedback();
       router.push(reportHref(targetId));
     } finally {
-      setBusy(false);
+      setBusyMessage(null);
     }
   };
 
-  const index = data.children.findIndex((c) => c.studentId === studentId);
+  // Previous / Next skip children whose report can't be opened from here.
+  const step = (dir: 1 | -1) => {
+    for (let i = index + dir; i >= 0 && i < children.length; i += dir) {
+      if (canOpen(children[i], data, false)) return children[i];
+    }
+    return null;
+  };
+  const prev = index >= 0 ? step(-1) : null;
+  const next = index >= 0 ? step(1) : null;
+  const typeLabel = data.kind === "major" ? "End-of-term reports" : "Daily reports";
+
   return (
-    <label className="rd-class-switcher">
-      <span className="rd-class-switcher-label">
-        Child{index >= 0 ? ` ${index + 1} of ${data.children.length}` : ""}
-      </span>
-      <select
-        aria-label="Switch child"
-        value={studentId}
-        disabled={busy}
-        onChange={(e) => void onChange(e.target.value)}
-      >
-        {data.children.map((child) => {
-          const current = child.studentId === studentId;
-          const openable = current || !!child.reportId || (data.canCreate && !child.status);
-          return (
-            <option key={child.studentId} value={child.studentId} disabled={!openable}>
-              {optionLabel(child, data.canCreate)}
-            </option>
-          );
-        })}
-      </select>
-      {busy ? (
-        <span className="rd-class-switcher-busy" role="status">
-          Opening…
+    <div className="rd-class-bar" aria-busy={busy}>
+      <div className="rd-class-bar-where">
+        <Users size={15} strokeWidth={2} aria-hidden />
+        <span>
+          <strong>{data.classroomName ?? "This class"}</strong>
+          <span className="rd-class-bar-muted"> · {typeLabel}</span>
         </span>
+      </div>
+      <div className="rd-class-bar-nav">
+        <button
+          type="button"
+          className="rd-btn rd-btn-secondary"
+          disabled={!prev || busy}
+          onClick={() => prev && void goTo(prev)}
+          aria-label={prev ? `Previous child: ${prev.name}` : "Previous child"}
+        >
+          <ChevronLeft size={15} strokeWidth={2} aria-hidden />
+          Previous
+        </button>
+        <select
+          aria-label="Switch child"
+          value={studentId}
+          disabled={busy}
+          onChange={(e) => {
+            const child = children.find((c) => c.studentId === e.target.value);
+            if (child) void goTo(child);
+          }}
+        >
+          {children.map((child) => {
+            const current = child.studentId === studentId;
+            return (
+              <option
+                key={child.studentId}
+                value={child.studentId}
+                disabled={!canOpen(child, data, current)}
+              >
+                {optionLabel(child, data.canCreate)}
+              </option>
+            );
+          })}
+        </select>
+        <button
+          type="button"
+          className="rd-btn rd-btn-secondary"
+          disabled={!next || busy}
+          onClick={() => next && void goTo(next)}
+          aria-label={next ? `Next child: ${next.name}` : "Next child"}
+        >
+          Next
+          <ChevronRight size={15} strokeWidth={2} aria-hidden />
+        </button>
+        <span className="rd-class-bar-muted rd-class-bar-count">
+          {index >= 0 ? `Child ${index + 1} of ${children.length}` : `${children.length} children`}
+        </span>
+      </div>
+      {busyMessage ? (
+        <p className="rd-class-bar-busy" role="status">
+          <Loader2 size={14} className="rd-class-bar-spin" aria-hidden />
+          {busyMessage}
+        </p>
       ) : null}
-    </label>
+      {children.length === 1 ? (
+        <p className="rd-class-bar-muted rd-class-bar-note">
+          This class has only one child enrolled, so there&rsquo;s nobody else to switch to.
+        </p>
+      ) : null}
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import { ChildPicker, type PickerChild } from "./child-picker";
 import { IncidentCaptureStep } from "./incident-capture-step";
 import { ReportTypePicker } from "./report-type-picker";
 import { ReportTermPicker } from "./report-term-picker";
+import { ClassPicker, StartingNotice, type StartClass } from "./class-step";
 import { buildBuiltinReportTemplateId } from "@/lib/reports/default-template";
 import {
   isClassReportKind,
@@ -15,7 +16,7 @@ import {
 } from "./mock-data";
 
 type CapturedToday = Record<string, { voice: number; photos: number }>;
-type Step = 1 | 2 | 3 | 4;
+type Step = 1 | 2 | 3 | 4 | 5;
 
 export function NewReportModal({
   open,
@@ -25,6 +26,8 @@ export function NewReportModal({
   capturedToday,
   submitting,
   kinds,
+  classes = [],
+  startingMessage = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -33,8 +36,13 @@ export function NewReportModal({
   capturedToday: CapturedToday;
   submitting?: boolean;
   kinds?: ReportKind[];
+  /** The teacher's classes; more than one adds a class step for Daily / End-of-term. */
+  classes?: StartClass[];
+  /** While the first report of a whole-class start is being created. */
+  startingMessage?: string | null;
 }) {
   const [step, setStep] = React.useState<Step>(1);
+  const [pendingTermId, setPendingTermId] = React.useState<string | undefined>(undefined);
   const [child, setChild] = React.useState<PickerChild | null>(null);
   const [reportKind, setReportKind] = React.useState<ReportKind | null>(null);
 
@@ -43,19 +51,30 @@ export function NewReportModal({
       setStep(1);
       setChild(null);
       setReportKind(null);
+      setPendingTermId(undefined);
     }
   }, [open]);
 
   // Daily and end-of-term reports are written for the whole class: the
   // teacher picks the type (and term), lands in the editor on the first
   // child, and switches children from the editor's dropdown.
-  const startClassReport = (kind: "Daily" | "Major", termId?: string) => {
+  const startClassReport = (kind: "Daily" | "Major", termId?: string, classroomId?: string) => {
     onSubmit({
       childId: null,
+      classroomId,
       kind,
       termId,
       templateId: buildBuiltinReportTemplateId(kind),
     });
+  };
+  /** Teachers with several classes choose one before the editor opens. */
+  const continueToClass = (kind: "Daily" | "Major", termId?: string) => {
+    if (classes.length > 1) {
+      setPendingTermId(termId);
+      setStep(5);
+      return;
+    }
+    startClassReport(kind, termId, classes[0]?.id);
   };
 
   const submitForChild = (picked: PickerChild) => {
@@ -85,7 +104,7 @@ export function NewReportModal({
       return;
     }
     if (kind === "Daily") {
-      startClassReport("Daily");
+      continueToClass("Daily");
       return;
     }
     setChild(null);
@@ -140,17 +159,13 @@ export function NewReportModal({
                 </button>
               </header>
               <div className="nr-modal-body nr-modal-body--template scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto">
+                {startingMessage ? <StartingNotice message={startingMessage} /> : null}
                 <ReportTypePicker selected={reportKind} onPick={onTypePicked} kinds={kinds} />
               </div>
               <footer className="nr-modal-foot">
                 <button type="button" className="nr-btn nr-btn-ghost" onClick={onClose}>
                   Cancel
                 </button>
-                {submitting ? (
-                  <span className="text-sm text-ink-secondary" role="status">
-                    Opening the editor…
-                  </span>
-                ) : null}
               </footer>
             </>
           ) : step === 2 ? (
@@ -228,9 +243,47 @@ export function NewReportModal({
                 </button>
               </header>
               <div className="nr-modal-body scroll-quiet overflow-y-auto">
+                {startingMessage ? <StartingNotice message={startingMessage} /> : null}
                 <ReportTermPicker
-                  onContinue={(termId) => startClassReport("Major", termId)}
+                  onContinue={(termId) => continueToClass("Major", termId)}
                   submitting={submitting}
+                />
+              </div>
+            </>
+          ) : step === 5 ? (
+            <>
+              <header className="nr-modal-head nr-modal-head--back">
+                <button
+                  type="button"
+                  className="nr-modal-back tap"
+                  onClick={() => setStep(reportKind === "Major" ? 4 : 1)}
+                  aria-label="Back"
+                >
+                  <ArrowLeft size={16} strokeWidth={2} />
+                  <span>Back</span>
+                </button>
+                <div className="nr-modal-head-text">
+                  <DialogTitle className="font-display text-[1.35rem] font-medium leading-snug text-ink">
+                    Which class?
+                  </DialogTitle>
+                  <DialogDescription className="text-sm leading-relaxed text-ink-secondary">
+                    You&rsquo;ll write every child&rsquo;s report in this class from one editor.
+                  </DialogDescription>
+                </div>
+                <button type="button" className="nr-close tap" onClick={onClose} aria-label="Close">
+                  <X size={18} />
+                </button>
+              </header>
+              <div className="nr-modal-body nr-modal-body--template scroll-quiet flex min-h-0 flex-1 flex-col overflow-y-auto">
+                {startingMessage ? <StartingNotice message={startingMessage} /> : null}
+                <ClassPicker
+                  classes={classes}
+                  disabled={submitting}
+                  onPick={(classroomId) =>
+                    reportKind === "Daily" || reportKind === "Major"
+                      ? startClassReport(reportKind, pendingTermId, classroomId)
+                      : undefined
+                  }
                 />
               </div>
             </>

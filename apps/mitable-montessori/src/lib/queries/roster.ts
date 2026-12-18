@@ -187,3 +187,47 @@ export async function listRosterForTeacherClassroom(classroomId: string): Promis
 
   return { classroomName: classroom.name, rows };
 }
+
+export type TeacherClassWithChildren = {
+  id: string;
+  name: string;
+  children: Array<{ id: string; fullName: string }>;
+};
+
+/**
+ * Every classroom the teacher is assigned to, with its actively enrolled
+ * children (alphabetical). Drives the class step of whole-class reports.
+ */
+export async function listTeacherClassesWithChildren(): Promise<TeacherClassWithChildren[]> {
+  const classrooms = await listTeacherClassroomsForCurrentUser();
+  if (classrooms.length === 0) return [];
+  const byClass = new Map<string, TeacherClassWithChildren>(
+    classrooms.map((c) => [c.id, { id: c.id, name: c.name, children: [] }])
+  );
+
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const { data } = await supabase
+    .from("students")
+    .select(
+      "id, first_name, last_name, preferred_name, birth_date, " +
+        "student_classroom_enrollments(classroom_id, start_date, end_date, is_primary), " +
+        "student_guardians(guardian_id)"
+    )
+    .is("archived_at", null)
+    .returns<StudentDbRow[]>();
+
+  for (const s of data ?? []) {
+    for (const e of s.student_classroom_enrollments) {
+      if (e.end_date !== null) continue;
+      const room = byClass.get(e.classroom_id);
+      if (room && !room.children.some((c) => c.id === s.id)) {
+        room.children.push({ id: s.id, fullName: `${s.first_name} ${s.last_name}`.trim() });
+      }
+    }
+  }
+  for (const room of byClass.values()) {
+    room.children.sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }
+  return [...byClass.values()];
+}

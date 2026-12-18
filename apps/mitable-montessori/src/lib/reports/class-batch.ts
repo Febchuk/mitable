@@ -95,6 +95,7 @@ export type ClassChildEntry = {
 export type ClassChildrenResponse = {
   kind: ClassBatchReportType;
   classroomId: string;
+  classroomName: string | null;
   /** Teachers can start a missing child's report; reviewers only open existing ones. */
   canCreate: boolean;
   /** Body to POST to /api/v1/reports to start a missing child's report. */

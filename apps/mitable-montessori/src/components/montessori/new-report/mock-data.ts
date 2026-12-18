@@ -38,6 +38,8 @@ export type NewReportPayload = {
   /** Null for a whole-class start (Daily / End-of-term): the editor opens on
    *  the first child and the teacher switches children from its dropdown. */
   childId: string | null;
+  /** Whole-class start: the class to write for (first child opens). */
+  classroomId?: string;
   /** Mirrors the chosen report type. */
   kind: PickerReportKind;
   /** Built-in sentinel or admin template uuid. */

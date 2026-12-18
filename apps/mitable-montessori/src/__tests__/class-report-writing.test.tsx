@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { NewReportModal } from "@/components/montessori/new-report/new-report-modal";
 import { NewReportMobile } from "@/components/montessori/new-report/new-report-mobile";
 import { ClassChildSwitcher } from "@/components/montessori/report-detail/class-child-switcher";
+import { buildReportFolders } from "@/lib/reports/report-folders";
 import {
   inSameClassBatch,
   pickReportPerChild,
@@ -89,27 +90,44 @@ const roster = [
   { id: "bea", name: "Bea Chen", age: "4y", tone: "sage" as const },
 ];
 
+const twoClasses = [
+  { id: "blue", name: "Asia (Blue Team)", children: [{ id: "ada", fullName: "Ada Okafor" }] },
+  { id: "red", name: "Asia (Red Team)", children: [] },
+];
+
 describe.each(["desktop", "mobile"])("New report on %s", (view) => {
-  const renderFlow = (onSubmit: (p: unknown) => void) =>
-    view === "desktop"
-      ? render(
-          <NewReportModal
-            open
-            onClose={vi.fn()}
-            onSubmit={onSubmit}
-            roster={roster}
-            capturedToday={{}}
-          />
-        )
-      : render(
-          <NewReportMobile
-            open
-            onClose={vi.fn()}
-            onSubmit={onSubmit}
-            roster={roster}
-            capturedToday={{}}
-          />
-        );
+  const renderFlow = (onSubmit: (p: unknown) => void, classes = [twoClasses[0]]) => {
+    const props = { open: true, onClose: vi.fn(), onSubmit, roster, capturedToday: {}, classes };
+    return view === "desktop"
+      ? render(<NewReportModal {...props} />)
+      : render(<NewReportMobile {...props} />);
+  };
+
+  it("asks which class when the teacher has more than one", () => {
+    const onSubmit = vi.fn();
+    renderFlow(onSubmit, twoClasses);
+    fireEvent.click(screen.getByRole("radio", { name: /^Daily/ }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      (screen.getByRole("radio", { name: /Asia \(Red Team\).*No children/ }) as HTMLButtonElement)
+        .disabled
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /Asia \(Blue Team\).*1 child/ }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ childId: null, classroomId: "blue", kind: "Daily" })
+    );
+  });
+
+  it("shows that the first report can take a minute", () => {
+    const props = { open: true, onClose: vi.fn(), onSubmit: vi.fn(), roster, capturedToday: {} };
+    if (view === "desktop") {
+      render(<NewReportModal {...props} submitting startingMessage="Setting up Ada's report…" />);
+    } else {
+      render(<NewReportMobile {...props} submitting startingMessage="Setting up Ada's report…" />);
+    }
+    expect(screen.getByText("Setting up Ada's report…")).toBeTruthy();
+    expect(screen.getByText(/can take up to a minute/)).toBeTruthy();
+  });
 
   it("starts Daily reports for the whole class without asking for a child", () => {
     const onSubmit = vi.fn();
@@ -135,6 +153,7 @@ describe.each(["desktop", "mobile"])("New report on %s", (view) => {
 const classData: ClassChildrenResponse = {
   kind: "major",
   classroomId: "room",
+  classroomName: "Asia (Blue Team)",
   canCreate: true,
   createRequest: { kind: "Major", templateId: "__default:major:room", termId: "term-1" },
   children: [
@@ -206,6 +225,37 @@ describe("editor child dropdown", () => {
       ["Dee Eze · Another teacher's report", true],
     ]);
     expect(screen.getByText("Child 1 of 4")).toBeTruthy();
+    expect(screen.getByText("Asia (Blue Team)")).toBeTruthy();
+  });
+
+  it("moves to the next child with Next, skipping nobody it can open", async () => {
+    stubFetch();
+    renderSwitcher();
+    const next = await screen.findByRole("button", { name: "Next child: Bea Chen" });
+    expect(
+      (screen.getByRole("button", { name: "Previous child" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    fireEvent.click(next);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/app/reports/r-bea"));
+  });
+
+  it("says so, with a retry, when the class list fails to load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ error: "boom" }, { status: 500 }))
+    );
+    renderSwitcher();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Couldn.t load the class list/);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("explains a one-child class instead of hiding the bar", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ ...classData, children: [classData.children[0]] }))
+    );
+    renderSwitcher();
+    expect(await screen.findByText(/only one child enrolled/)).toBeTruthy();
   });
 
   it("saves, then opens a child's existing report", async () => {
@@ -238,5 +288,49 @@ describe("editor child dropdown", () => {
     fireEvent.change(await screen.findByRole("combobox"), { target: { value: "bea" } });
     await waitFor(() => expect(toast).toHaveBeenCalled());
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("report folders", () => {
+  const row = (over: Record<string, unknown>) => ({
+    id: "x",
+    studentName: "Ada Okafor",
+    classroomId: "blue",
+    classroomName: "Asia (Blue Team)",
+    reportType: "daily",
+    reportDate: "2026-12-18",
+    periodStart: null,
+    periodEnd: null,
+    termId: null,
+    termName: null,
+    status: "draft",
+    createdAt: "2026-12-18T10:00:00Z",
+    ...over,
+  });
+
+  it("groups daily by day then class, end-of-term by term then class", () => {
+    const folders = buildReportFolders([
+      row({ id: "d1" }),
+      row({ id: "d2", studentName: "Bea Chen" }),
+      row({ id: "d3", classroomId: "red", classroomName: "Asia (Red Team)" }),
+      row({ id: "d4", reportDate: "2026-12-17" }),
+      row({
+        id: "t1",
+        reportType: "major",
+        termId: "t",
+        termName: "Term I",
+        periodStart: "2026-09-09",
+      }),
+      row({ id: "i1", reportType: "incident" }),
+    ]);
+    expect(folders.daily.map((d) => d.label)).toEqual(["2026-12-18", "2026-12-17"]);
+    expect(
+      folders.daily[0].classes.map((c) => [c.classroomName, c.reports.map((r) => r.id)])
+    ).toEqual([
+      ["Asia (Blue Team)", ["d1", "d2"]],
+      ["Asia (Red Team)", ["d3"]],
+    ]);
+    expect(folders.endOfTerm[0].label).toBe("Term I");
+    expect(folders.other.map((r) => r.id)).toEqual(["i1"]);
   });
 });

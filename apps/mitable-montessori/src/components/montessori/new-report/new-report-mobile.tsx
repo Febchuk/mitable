@@ -7,6 +7,7 @@ import { type PickerChild } from "./child-picker";
 import { IncidentCaptureStep } from "./incident-capture-step";
 import { ReportTypePicker } from "./report-type-picker";
 import { ReportTermPicker } from "./report-term-picker";
+import { ClassPicker, StartingNotice, type StartClass } from "./class-step";
 import { buildBuiltinReportTemplateId } from "@/lib/reports/default-template";
 import {
   isClassReportKind,
@@ -14,7 +15,7 @@ import {
   type PickerReportKind as ReportKind,
 } from "./mock-data";
 
-type Step = 1 | 2 | 3 | 4;
+type Step = 1 | 2 | 3 | 4 | 5;
 type CapturedToday = Record<string, { voice: number; photos: number }>;
 
 export function NewReportMobile({
@@ -25,6 +26,8 @@ export function NewReportMobile({
   capturedToday,
   submitting,
   kinds,
+  classes = [],
+  startingMessage = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -33,8 +36,11 @@ export function NewReportMobile({
   capturedToday: CapturedToday;
   submitting?: boolean;
   kinds?: ReportKind[];
+  classes?: StartClass[];
+  startingMessage?: string | null;
 }) {
   const [step, setStep] = React.useState<Step>(1);
+  const [pendingTermId, setPendingTermId] = React.useState<string | undefined>(undefined);
   const [child, setChild] = React.useState<PickerChild | null>(null);
   const [reportKind, setReportKind] = React.useState<ReportKind | null>(null);
   const [query, setQuery] = React.useState("");
@@ -44,6 +50,7 @@ export function NewReportMobile({
       setStep(1);
       setChild(null);
       setReportKind(null);
+      setPendingTermId(undefined);
       setQuery("");
     }
   }, [open]);
@@ -62,8 +69,22 @@ export function NewReportMobile({
   // Daily and end-of-term reports open for the whole class; the editor's
   // dropdown switches children. Other types still need one child up front.
   const onlyKind = kinds?.length === 1 ? kinds[0] : null;
-  const startClassReport = (kind: "Daily" | "Major", termId?: string) =>
-    onSubmit({ childId: null, kind, termId, templateId: buildBuiltinReportTemplateId(kind) });
+  const startClassReport = (kind: "Daily" | "Major", termId?: string, classroomId?: string) =>
+    onSubmit({
+      childId: null,
+      classroomId,
+      kind,
+      termId,
+      templateId: buildBuiltinReportTemplateId(kind),
+    });
+  const continueToClass = (kind: "Daily" | "Major", termId?: string) => {
+    if (classes.length > 1) {
+      setPendingTermId(termId);
+      setStep(5);
+      return;
+    }
+    startClassReport(kind, termId, classes[0]?.id);
+  };
 
   const submitForChild = (picked: PickerChild, kind: ReportKind, incidentTranscript?: string) => {
     if (isClassReportKind(kind)) return;
@@ -86,13 +107,16 @@ export function NewReportMobile({
 
   return (
     <div className="nr-mobile-fullscreen" role="dialog" aria-modal="true">
+      {step === 1 && typeStepVisible && startingMessage ? (
+        <StartingNotice message={startingMessage} />
+      ) : null}
       {typeStepVisible && (
         <Step2Type
           reportKind={reportKind}
           onPick={(kind) => {
             setReportKind(kind);
             if (kind === "Major") setStep(4);
-            else if (kind === "Daily") startClassReport("Daily");
+            else if (kind === "Daily") continueToClass("Daily");
             else setStep(2);
           }}
           submitting={submitting}
@@ -144,9 +168,41 @@ export function NewReportMobile({
             <p>You&rsquo;ll write each child&rsquo;s report from one editor.</p>
           </div>
           <div className="nr-m-body" style={{ padding: 20 }}>
+            {startingMessage ? <StartingNotice message={startingMessage} /> : null}
             <ReportTermPicker
               submitting={submitting}
-              onContinue={(termId) => startClassReport("Major", termId)}
+              onContinue={(termId) => continueToClass("Major", termId)}
+            />
+          </div>
+        </>
+      )}
+      {step === 5 && (
+        <>
+          <div className="nr-m-head">
+            <button
+              type="button"
+              className="nr-m-iconbtn"
+              onClick={() => setStep(reportKind === "Major" ? 4 : 1)}
+              aria-label="Back"
+            >
+              <ArrowLeft size={18} />
+            </button>
+            <span className="nr-m-title">Which class?</span>
+          </div>
+          <div className="nr-m-page-head">
+            <h1>Which class?</h1>
+            <p>You&rsquo;ll write every child&rsquo;s report in this class from one editor.</p>
+          </div>
+          <div className="nr-m-body" style={{ padding: 20 }}>
+            {startingMessage ? <StartingNotice message={startingMessage} /> : null}
+            <ClassPicker
+              classes={classes}
+              disabled={submitting}
+              onPick={(classroomId) =>
+                reportKind === "Daily" || reportKind === "Major"
+                  ? startClassReport(reportKind, pendingTermId, classroomId)
+                  : undefined
+              }
             />
           </div>
         </>
