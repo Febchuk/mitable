@@ -572,3 +572,85 @@ export async function refreshDefaultTemplateProgressSections(
     };
   });
 }
+
+/**
+ * The class's SEN subject and this child's SEN rows for the window, or null
+ * when the class has no SEN subject or the child has no SEN support.
+ */
+export async function senProgressForChild(
+  supabase: SupabaseClient,
+  args: {
+    classroomId: string;
+    studentId: string;
+    periodStart: string;
+    periodEnd: string;
+    reportingPeriod?: ReportingPeriod;
+  }
+): Promise<{ subject: SubjectDbRow; rows: ProgressTopicRow[] } | null> {
+  const subjects = await loadClassroomSubjects(supabase, args.classroomId);
+  const subject = subjects.find((s) => isSenSubjectName(s.name));
+  if (!subject) return null;
+  if (!(await studentHasSenSupport(supabase, args.studentId))) return null;
+  const bySubtopic = await loadPeriodProgressBySubtopic(
+    supabase,
+    args.studentId,
+    args.periodStart,
+    args.periodEnd,
+    undefined,
+    args.reportingPeriod === "end_of_term"
+  );
+  return { subject, rows: rowsForSubject(subject, bySubtopic) };
+}
+
+/**
+ * Adds the SEN section (and its comments) to a report built before the child
+ * had SEN marks. It goes after the last progress subject.
+ */
+export function withSenSection(
+  sections: ReportSection[],
+  sectionMeta: SectionMeta,
+  sen: { subject: SubjectDbRow; rows: ProgressTopicRow[] },
+  reportingPeriod: ReportingPeriod
+): { sections: ReportSection[]; sectionMeta: SectionMeta } | null {
+  if (!sen.rows.length) return null;
+  const has = sections.some((section) => {
+    const meta = sectionMeta[section.heading];
+    return (
+      section.heading === sen.subject.name ||
+      (meta?.type === "progress_topic" && meta.topicId === sen.subject.id)
+    );
+  });
+  if (has) return null;
+  const meta: SectionMeta = {
+    ...sectionMeta,
+    [sen.subject.name]: { type: "progress_topic", topicId: sen.subject.id, sen: true },
+  };
+  const added: ReportSection[] = [
+    {
+      id: `s-90-${sectionSlug(sen.subject.name, 90)}`,
+      heading: sen.subject.name,
+      paragraphs: [{ id: "p-90-1", html: encodeProgressTopic(sen.rows) }],
+    },
+  ];
+  if (reportingPeriod !== "daily") {
+    const commentsHeading = topicCommentsHeading(sen.subject.name);
+    added.push({
+      id: `s-91-${sectionSlug(commentsHeading, 91)}`,
+      heading: commentsHeading,
+      paragraphs: [{ id: "p-91-1", html: "" }],
+    });
+  }
+  let at = -1;
+  sections.forEach((section, i) => {
+    if (
+      sectionMeta[section.heading]?.type === "progress_topic" ||
+      isCommentsHeading(section.heading)
+    )
+      at = i;
+  });
+  const insertAt = at >= 0 ? at + 1 : sections.length;
+  return {
+    sections: [...sections.slice(0, insertAt), ...added, ...sections.slice(insertAt)],
+    sectionMeta: meta,
+  };
+}
