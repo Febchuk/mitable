@@ -228,6 +228,17 @@ describe("editor child dropdown", () => {
     expect(screen.getByText("Asia (Blue Team)")).toBeTruthy();
   });
 
+  it("moves to the next child with Next, skipping nobody it can open", async () => {
+    stubFetch();
+    renderSwitcher();
+    const next = await screen.findByRole("button", { name: "Next child: Bea Chen" });
+    expect(
+      (screen.getByRole("button", { name: "Previous child" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    fireEvent.click(next);
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/app/reports/r-bea"));
+  });
+
   it("says so, with a retry, when the class list fails to load", async () => {
     vi.stubGlobal(
       "fetch",
