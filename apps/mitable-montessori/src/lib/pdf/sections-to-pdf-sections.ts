@@ -100,10 +100,11 @@ export function buildReportPdfBlocks(
             .join("\n\n") || null;
         i++;
       }
-      subjectIndex++;
+      // SEN sits apart from the numbered curriculum subjects.
+      if (!entry.sen) subjectIndex++;
       blocks.push({
         kind: "subject",
-        index: subjectIndex,
+        index: entry.sen ? 0 : subjectIndex,
         heading: section.heading,
         groups: groupRowsByTopic(rows),
         comment,

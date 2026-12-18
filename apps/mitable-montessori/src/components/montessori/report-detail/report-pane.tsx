@@ -654,8 +654,8 @@ function groupReportSections(
       const next = sections[i + 1];
       const comments = next && isTopicCommentsHeading(next.heading) ? next : undefined;
       if (comments) i++;
-      subjectIndex++;
-      groups.push({ type: "subject", index: subjectIndex, grid: section, comments });
+      if (!meta.sen) subjectIndex++;
+      groups.push({ type: "subject", index: meta.sen ? 0 : subjectIndex, grid: section, comments });
       continue;
     }
     groups.push({ type: "plain", section });
@@ -743,7 +743,9 @@ function SubjectTopicBlock({
     <section className="rd-subject-block">
       <div className="rd-section-heading-row">
         <h2 className="rd-subject-heading">
-          <span className="rd-subject-index">{String(index).padStart(2, "0")}</span>
+          {index > 0 ? (
+            <span className="rd-subject-index">{String(index).padStart(2, "0")}</span>
+          ) : null}
           {gridSection.heading}
         </h2>
         {readOnly ? null : (

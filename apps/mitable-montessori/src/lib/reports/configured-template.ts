@@ -23,12 +23,48 @@ export function classroomReportGroup(code: string | null | undefined): DefaultCl
   return "childrens_house";
 }
 
+export type ReportTemplateKind = "Daily" | "Major" | "Incident";
+
+/** The template a classroom has been given for this kind of report, if any. */
+export async function findAssignedClassroomTemplate(
+  db: SupabaseClient,
+  schoolId: string,
+  kind: string,
+  classroomId: string | null | undefined
+): Promise<ConfiguredTemplate | null> {
+  if (!classroomId) return null;
+  const { data, error } = await db
+    .from("classroom_report_templates")
+    .select(
+      "template_id, report_templates!inner(id, sections, section_meta, section_guidance, default_for, school_id, is_active)"
+    )
+    .eq("classroom_id", classroomId)
+    .eq("kind", kind)
+    .eq("school_id", schoolId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const template = (
+    data as unknown as {
+      report_templates: (ConfiguredTemplate & { school_id: string; is_active: boolean }) | null;
+    } | null
+  )?.report_templates;
+  if (!template || template.school_id !== schoolId || !template.is_active) return null;
+  return template;
+}
+
+/**
+ * The template a classroom uses: the one set in its classroom settings, or
+ * else the default for its class type.
+ */
 export async function findClassroomReportTemplate(
   db: SupabaseClient,
   schoolId: string,
   kind: string,
-  code: string | null | undefined
+  code: string | null | undefined,
+  classroomId?: string | null
 ): Promise<ConfiguredTemplate | null> {
+  const assigned = await findAssignedClassroomTemplate(db, schoolId, kind, classroomId);
+  if (assigned) return assigned;
   const group = classroomReportGroup(code);
   const { data, error } = await db
     .from("report_templates")
@@ -36,7 +72,8 @@ export async function findClassroomReportTemplate(
     .eq("school_id", schoolId)
     .eq("kind", kind)
     .eq("is_active", true)
-    .in("default_for", [group, "all"]);
+    .in("default_for", [group, "all"])
+    .order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
   const templates = (data ?? []) as unknown as ConfiguredTemplate[];
   return (

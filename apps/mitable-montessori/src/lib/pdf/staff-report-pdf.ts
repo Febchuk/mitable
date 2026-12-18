@@ -7,6 +7,7 @@ import { fetchTemplateLogoUrl } from "@/lib/queries/reports";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import { elementaryGradeSnapshot } from "@/lib/reports/elementary-grade-snapshot";
 import { termProgressSnapshot } from "@/lib/reports/term-progress-snapshot";
+import { templateLayoutSnapshot } from "@/lib/reports/template-layout";
 import { toddlerSendSnapshot } from "@/lib/reports/toddler-send-snapshot";
 
 export type StaffPdfReportRow = {
@@ -84,6 +85,9 @@ export async function renderStaffReportPdf(
     if (snapshot) row = { ...row, ...snapshot };
   }
   if (row.status !== "sent") {
+    // Unsent reports follow their template as it is now.
+    const layout = await templateLayoutSnapshot(supabase, row);
+    if (layout) row = { ...row, ...layout };
     const progress = await termProgressSnapshot(supabase, row);
     if (progress) row = { ...row, ...progress };
     const grades = await elementaryGradeSnapshot(supabase, row);

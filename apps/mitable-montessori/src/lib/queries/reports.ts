@@ -1,5 +1,6 @@
 import { elementaryGradeSnapshot } from "@/lib/reports/elementary-grade-snapshot";
 import { termProgressSnapshot } from "@/lib/reports/term-progress-snapshot";
+import { templateLayoutSnapshot } from "@/lib/reports/template-layout";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { getCurrentUserContext } from "@/lib/app/active-classroom";
 import type { SectionMeta } from "@/lib/report-templates/sections";
@@ -491,6 +492,9 @@ export async function getReport(id: string): Promise<ReportDetail | null> {
     if (snapshot) row = { ...row, ...snapshot };
   }
   if (row.status !== "sent") {
+    // Unsent reports follow their template as it is now.
+    const layout = await templateLayoutSnapshot(supabase, row);
+    if (layout) row = { ...row, ...layout };
     const progress = await termProgressSnapshot(supabase, row);
     if (progress) row = { ...row, ...progress };
     const grades = await elementaryGradeSnapshot(supabase, row);

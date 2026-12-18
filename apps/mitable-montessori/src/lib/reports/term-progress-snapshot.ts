@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SectionMeta } from "@/lib/report-templates/sections";
-import { refreshDefaultTemplateProgressSections } from "./default-template";
+import { refreshDefaultTemplateProgressSections, separateSenSections } from "./default-template";
 
 /** Keep the term grid current until sending, without regenerating teachers' prose. */
 export async function termProgressSnapshot(
@@ -53,6 +53,7 @@ export async function termProgressSnapshot(
       sectionMeta,
       reportingPeriod: "end_of_term",
     });
+    ({ sections, sectionMeta } = separateSenSections(sections, sectionMeta));
   }
   return { sections, section_meta: sectionMeta };
 }

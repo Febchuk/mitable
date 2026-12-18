@@ -1,5 +1,6 @@
 import {
   buildConfiguredReportSections,
+  findAssignedClassroomTemplate,
   findClassroomReportTemplate,
 } from "@/lib/reports/configured-template";
 import { toddlerSendSnapshot } from "@/lib/reports/toddler-send-snapshot";
@@ -158,13 +159,28 @@ export async function POST(req: Request) {
   let reportingPeriod: ReportingPeriod | null = null;
   let reportClassroomId = activeClassroom.id;
   let toddlerDailyLogId: string | null = null;
-  let resolvedTemplateId: string | null = input.templateId ?? null;
-  const useDefaultTemplate = isDefaultReportTemplateId(input.templateId ?? null);
+  // A Daily or Incident report started from the built-in layout uses the
+  // template set for the classroom in its settings, when there is one.
+  const assignedTemplateId =
+    input.kind !== "Major" && (!input.templateId || isDefaultReportTemplateId(input.templateId))
+      ? ((
+          await findAssignedClassroomTemplate(
+            supabase,
+            auth.user.schoolId,
+            input.kind,
+            parseDefaultReportTemplateId(input.templateId ?? null)?.classroomId ??
+              activeClassroom.id
+          )
+        )?.id ?? null)
+      : null;
+  const requestedTemplateId = assignedTemplateId ?? input.templateId ?? null;
+  let resolvedTemplateId: string | null = requestedTemplateId;
+  const useDefaultTemplate = isDefaultReportTemplateId(requestedTemplateId);
   const teacherClassrooms = await listTeacherClassroomsForCurrentUser();
   const teacherClassroomIds = teacherClassrooms.map((c) => c.id);
 
   if (useDefaultTemplate) {
-    const parsedDefault = parseDefaultReportTemplateId(input.templateId ?? null);
+    const parsedDefault = parseDefaultReportTemplateId(requestedTemplateId);
     const defaultKind = parsedDefault?.kind ?? input.kind;
     reportingPeriod = parsedDefault?.reportingPeriod ?? reportingPeriodForDefaultKind(input.kind);
 
@@ -224,11 +240,11 @@ export async function POST(req: Request) {
       sectionGuidance = built.sectionGuidance;
       resolvedTemplateId = null;
     }
-  } else if (input.templateId) {
+  } else if (requestedTemplateId) {
     const { data: tpl } = await supabase
       .from("report_templates")
       .select("id, sections, kind, school_id, section_guidance, section_meta, reporting_period")
-      .eq("id", input.templateId)
+      .eq("id", requestedTemplateId)
       .maybeSingle();
     if (tpl && (tpl.school_id as string) === auth.user.schoolId && tpl.sections) {
       reportingPeriod = (tpl.reporting_period as ReportingPeriod | null) ?? null;
@@ -286,7 +302,8 @@ export async function POST(req: Request) {
             supabase,
             auth.user.schoolId,
             input.kind,
-            reportClassroom?.code
+            reportClassroom?.code,
+            reportClassroomId
           )
         : (
             await supabase
@@ -508,8 +525,8 @@ export async function POST(req: Request) {
       has_audio: input.transcripts.length > 0,
       has_notes: input.notes.length > 0,
       template_id: useDefaultTemplate
-        ? (input.templateId ?? DEFAULT_REPORT_TEMPLATE_ID)
-        : (input.templateId ?? null),
+        ? (requestedTemplateId ?? DEFAULT_REPORT_TEMPLATE_ID)
+        : (requestedTemplateId ?? null),
       uses_default_template: useDefaultTemplate,
     },
   });
