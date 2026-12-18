@@ -1,4 +1,5 @@
 import { elementaryGradeSnapshot } from "@/lib/reports/elementary-grade-snapshot";
+import { attendanceSnapshot } from "@/lib/reports/attendance-snapshot";
 import { termProgressSnapshot } from "@/lib/reports/term-progress-snapshot";
 import { templateLayoutSnapshot } from "@/lib/reports/template-layout";
 import { createAdminClient } from "@/utils/supabase/admin";
@@ -499,6 +500,8 @@ export async function getReport(id: string): Promise<ReportDetail | null> {
     if (progress) row = { ...row, ...progress };
     const grades = await elementaryGradeSnapshot(supabase, row);
     if (grades) row = { ...row, ...grades };
+    const attendance = await attendanceSnapshot(supabase, row);
+    if (attendance) row = { ...row, ...attendance };
   }
   const tplJoin = row.report_templates;
   const reportSectionMeta = (row.section_meta as SectionMeta | null) ?? {};

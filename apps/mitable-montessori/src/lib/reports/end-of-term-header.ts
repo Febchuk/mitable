@@ -74,3 +74,23 @@ export function withAttendanceSection<S extends Section>(
     sectionMeta: { ...sectionMeta, [ATTENDANCE_HEADING]: { type: "manual_text" } },
   };
 }
+
+const GENERATED_ATTENDANCE_LINE =
+  /^(?:(?:Present|Absent): \d+ days?|School days this term: \d+|Half days \(counted as present\): \d+)$/;
+
+/**
+ * True when an Attendance section still holds the text the app wrote (only the standard
+ * Present / Absent / School days / Half days lines). Text a person rewrote is left alone.
+ */
+export function isGeneratedAttendanceHtml(html: string): boolean {
+  const lines = html
+    .split(/<br\s*\/?>|<\/p>|\n/i)
+    .map((line) =>
+      line
+        .replace(/<[^>]*>/g, "")
+        .replace(/&nbsp;/g, " ")
+        .trim()
+    )
+    .filter(Boolean);
+  return lines.length > 0 && lines.every((line) => GENERATED_ATTENDANCE_LINE.test(line));
+}
