@@ -1,4 +1,3 @@
-import { termSkillsSection } from "./term-skills";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import { refreshDefaultTemplateProgressSections } from "./default-template";
@@ -39,10 +38,6 @@ export async function termProgressSnapshot(
         sections.some((section) => section.heading === heading)
       )
     );
-    if (!sections.some((section) => sectionMeta[section.heading]?.type === "term_skills")) {
-      sections = [...sections, termSkillsSection()];
-      sectionMeta = { ...sectionMeta, "Skills report": { type: "term_skills" } };
-    }
   }
   if (
     report.period_start &&

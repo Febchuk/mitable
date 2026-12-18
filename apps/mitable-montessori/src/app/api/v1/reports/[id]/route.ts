@@ -88,10 +88,12 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   // The director's comment is a manual field. On end-of-term ("major") reports
   // the staff member who can already edit this report authors it themselves —
   // there is no in-app director handoff. Every other report type keeps the
-  // admin-only field. Either way a non-admin can never remove or rename the
-  // field, and sent reports were rejected above.
+  // admin-only field, which a non-admin can never remove or rename. Sent reports
+  // were rejected above.
   const reportType = (existing as unknown as { report_type: string }).report_type;
-  if (auth.user.role !== "admin" && parsed.data.sections) {
+  // On end-of-term reports the teacher owns the director's comment like any other
+  // section, so they may also remove it. Elsewhere it stays admin-only.
+  if (auth.user.role !== "admin" && reportType !== "major" && parsed.data.sections) {
     const incomingSections = directorComments(parsed.data.sections, meta);
     const sameHeadings =
       incomingSections.length === protectedSections.length &&
@@ -110,10 +112,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
         { status: 403 }
       );
     }
-    if (
-      reportType !== "major" &&
-      JSON.stringify(incomingSections) !== JSON.stringify(protectedSections)
-    ) {
+    if (JSON.stringify(incomingSections) !== JSON.stringify(protectedSections)) {
       return NextResponse.json(
         {
           error:

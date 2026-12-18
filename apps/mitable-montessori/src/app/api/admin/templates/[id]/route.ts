@@ -5,10 +5,12 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { requireUser } from "@/lib/api/auth";
 import { auditLog } from "@/lib/audit/log";
+import { propagateTemplateRemovals } from "@/lib/reports/template-propagation";
 import { toAdminTemplateDto } from "@/lib/report-templates/admin-dto";
 import {
   DefaultClassroomGroupSchema,
   rowsToDb,
+  type SectionMeta,
   TemplateSectionsSchema,
 } from "@/lib/report-templates/sections";
 
@@ -100,7 +102,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
 
   const { data: existing } = await admin
     .from("report_templates")
-    .select("id, school_id, logo_url")
+    .select("id, school_id, logo_url, sections, section_meta")
     .eq("id", id)
     .maybeSingle();
   if (!existing || (existing.school_id as string) !== auth.user.schoolId) {
@@ -145,15 +147,43 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     );
   }
 
+  // Sections removed from the template leave the reports already built from it.
+  let propagated = { reportsUpdated: 0, sectionsRemoved: 0 };
+  if (parsed.data.templateSections !== undefined) {
+    try {
+      propagated = await propagateTemplateRemovals(admin, {
+        templateId: id,
+        actorUserId: auth.user.userId,
+        before: {
+          sections: (existing.sections as string[] | null) ?? [],
+          section_meta: (existing.section_meta as SectionMeta | null) ?? {},
+        },
+        after: {
+          sections: update.sections as string[],
+          section_meta: update.section_meta as SectionMeta,
+        },
+      });
+    } catch (err) {
+      return NextResponse.json(
+        {
+          error:
+            "The template was saved, but some existing reports may still show the removed sections.",
+          details: err instanceof Error ? err.message : String(err),
+        },
+        { status: 500 }
+      );
+    }
+  }
+
   await auditLog({
     actor_id: auth.user.userId,
     actor_role: "admin",
     action: "report_template.update",
     target_table: "report_templates",
     target_id: id,
-    metadata: { fields: Object.keys(parsed.data) },
+    metadata: { fields: Object.keys(parsed.data), ...propagated },
   });
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...propagated });
 }
 
 export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string }> }) {

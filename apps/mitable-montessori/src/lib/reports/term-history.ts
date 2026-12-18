@@ -118,8 +118,11 @@ export async function buildTermHistorySections(
 /** Preserve teacher-added paragraphs while refreshing the compiled first paragraph. */
 export function mergeTermHistory(
   current: { sections: Section[]; sectionMeta: SectionMeta },
-  built: { sections: Section[]; sectionMeta: SectionMeta }
+  built: { sections: Section[]; sectionMeta: SectionMeta },
+  /** false refreshes only the highlights already on the report, so a removed one stays removed. */
+  options: { addMissing?: boolean } = {}
 ) {
+  const addMissing = options.addMissing ?? true;
   const previous = new Map(
     current.sections
       .filter((section) => current.sectionMeta[section.heading]?.type === "term_history")
@@ -133,6 +136,7 @@ export function mergeTermHistory(
   ) as SectionMeta;
   for (const section of built.sections) {
     const old = previous.get(section.heading);
+    if (!old && !addMissing) continue;
     sections.push(
       old
         ? {
@@ -145,7 +149,12 @@ export function mergeTermHistory(
         : section
     );
   }
-  return { sections, sectionMeta: { ...sectionMeta, ...built.sectionMeta } };
+  const builtMeta = Object.fromEntries(
+    Object.entries(built.sectionMeta).filter(([heading]) =>
+      sections.some((section) => section.heading === heading)
+    )
+  ) as SectionMeta;
+  return { sections, sectionMeta: { ...sectionMeta, ...builtMeta } };
 }
 
 /** Refresh just the sources chosen by the admin, retaining layout and teacher paragraphs. */

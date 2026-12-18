@@ -792,7 +792,7 @@ it("lets an admin add the director's comment separately and keeps it through reo
   expect((await patch(String(report.id), { sections })).status).toBe(409);
 });
 
-it("lets a teacher author the end-of-term director's comment but not delete or rename it", async () => {
+it("lets a teacher author or remove the end-of-term director's comment", async () => {
   const report = await createReport(FUTURE);
   const sections = structuredClone(report.sections) as StoredSections;
   sections.find((section) => section.heading === DIRECTOR_COMMENT_HEADING)!.paragraphs[0].html =
@@ -804,22 +804,17 @@ it("lets a teacher author the end-of-term director's comment but not delete or r
     )?.paragraphs[0].html
   ).toBe("Written by the class teacher.");
 
-  const renamed = structuredClone(report.sections) as StoredSections;
-  renamed.find((section) => section.heading === DIRECTOR_COMMENT_HEADING)!.heading =
-    "Another heading";
-  expect((await patch(String(report.id), { sections: renamed })).status).toBe(403);
-
   const removed = structuredClone(report.sections) as StoredSections;
   removed.splice(
     removed.findIndex((section) => section.heading === DIRECTOR_COMMENT_HEADING),
     1
   );
-  expect((await patch(String(report.id), { sections: removed })).status).toBe(403);
+  expect((await patch(String(report.id), { sections: removed })).status).toBe(200);
   expect(
-    (report.sections as StoredSections).find(
+    (report.sections as StoredSections).some(
       (section) => section.heading === DIRECTOR_COMMENT_HEADING
-    )?.paragraphs[0].html
-  ).toBe("Written by the class teacher.");
+    )
+  ).toBe(false);
 });
 
 it("allows teacher ratings to change while keeping the director field and canonical body unchanged", async () => {

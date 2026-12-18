@@ -1241,8 +1241,17 @@ main:has(.rd-root) {
   transition: opacity 140ms ease;
 }
 .rd-section:hover .rd-section-actions,
-.rd-section:focus-within .rd-section-actions {
+.rd-section:focus-within .rd-section-actions,
+.rd-subject-block:hover .rd-section-actions,
+.rd-subject-block:focus-within .rd-section-actions {
   opacity: 1;
+}
+.rd-subject-block > .rd-section-heading-row {
+  align-items: flex-start;
+}
+.rd-subject-block > .rd-section-heading-row > .rd-subject-heading {
+  flex: 1;
+  min-width: 0;
 }
 .rd-section-delete {
   width: 24px;

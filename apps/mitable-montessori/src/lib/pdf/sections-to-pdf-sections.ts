@@ -17,6 +17,7 @@ import { decodeExamGrades } from "@/lib/reports/exam-grades-payload";
 import { termSkillsForDisplay } from "@/lib/reports/term-skills";
 import { isTopicCommentsHeading } from "@/lib/reports/default-classroom-report";
 import { statusToMark } from "@/lib/progress/marking-schemas";
+import { withoutEmptyDataSections } from "@/lib/reports/empty-data-sections";
 
 type RawParagraph = { html: string };
 type RawSection = { heading: string; paragraphs: RawParagraph[] };
@@ -75,8 +76,10 @@ export function buildReportPdfBlocks(
   sections: RawSection[] | null | undefined,
   sectionMeta: SectionMeta | null | undefined
 ): ReportPdfBlock[] {
-  if (!sections?.length) return [];
   const meta = sectionMeta ?? {};
+  // Data-driven sections with nothing recorded are left off, whatever the template says.
+  sections = withoutEmptyDataSections(sections ?? [], meta);
+  if (!sections.length) return [];
   const blocks: ReportPdfBlock[] = [];
   let subjectIndex = 0;
 
