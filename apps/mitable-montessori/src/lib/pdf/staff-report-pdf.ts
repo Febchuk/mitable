@@ -6,6 +6,7 @@ import type { ReportDetail, ReportSection } from "@/lib/queries/reports";
 import { fetchTemplateLogoUrl } from "@/lib/queries/reports";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import { elementaryGradeSnapshot } from "@/lib/reports/elementary-grade-snapshot";
+import { attendanceSnapshot } from "@/lib/reports/attendance-snapshot";
 import { termProgressSnapshot } from "@/lib/reports/term-progress-snapshot";
 import { toddlerSendSnapshot } from "@/lib/reports/toddler-send-snapshot";
 
@@ -88,6 +89,8 @@ export async function renderStaffReportPdf(
     if (progress) row = { ...row, ...progress };
     const grades = await elementaryGradeSnapshot(supabase, row);
     if (grades) row = { ...row, ...grades };
+    const attendance = await attendanceSnapshot(supabase, row);
+    if (attendance) row = { ...row, ...attendance };
   }
 
   const tplJoin = row.report_templates;

@@ -1,4 +1,5 @@
 import { elementaryGradeSnapshot } from "./elementary-grade-snapshot";
+import { attendanceSnapshot } from "./attendance-snapshot";
 import { canPublishEndOfTerm } from "./publication-access";
 import { termProgressSnapshot } from "./term-progress-snapshot";
 import { refreshBundledSenSections } from "./sen-bundle";
@@ -113,6 +114,11 @@ async function applyTransition(
       section_meta: progress?.section_meta ?? report.section_meta,
     });
     if (grades) Object.assign(update, grades);
+    const attendance = await attendanceSnapshot(ctx.supabase, {
+      ...report,
+      sections: (update.sections ?? report.sections) as typeof report.sections,
+    });
+    if (attendance) Object.assign(update, attendance);
   }
 
   const { error: updateErr } = await ctx.supabase
@@ -270,6 +276,9 @@ export async function sendReport(
   const grades =
     source.status === "sent" ? null : await elementaryGradeSnapshot(ctx.supabase, snapshot);
   if (grades) snapshot = { ...snapshot, ...grades };
+  const attendance =
+    source.status === "sent" ? null : await attendanceSnapshot(ctx.supabase, snapshot);
+  if (attendance) snapshot = { ...snapshot, ...attendance };
   if (!alreadyPublished) {
     const { data: room } = await ctx.supabase
       .from("classrooms")
