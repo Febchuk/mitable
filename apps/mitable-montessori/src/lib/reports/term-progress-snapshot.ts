@@ -1,6 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SectionMeta } from "@/lib/report-templates/sections";
-import { refreshDefaultTemplateProgressSections, separateSenSections } from "./default-template";
+import {
+  refreshDefaultTemplateProgressSections,
+  senProgressForChild,
+  separateSenSections,
+  withSenSection,
+} from "./default-template";
 
 /** Keep the term grid current until sending, without regenerating teachers' prose. */
 export async function termProgressSnapshot(
@@ -44,15 +49,25 @@ export async function termProgressSnapshot(
     report.period_end &&
     Object.values(sectionMeta).some((meta) => meta.type === "progress_topic")
   ) {
+    const periodEnd = report.period_end;
     sections = await refreshDefaultTemplateProgressSections(db, {
       classroomId: report.classroom_id,
       studentId: report.student_id,
       periodStart: report.period_start,
-      periodEnd: report.period_end,
+      periodEnd,
       sections,
       sectionMeta,
       reportingPeriod: "end_of_term",
     });
+    const sen = await senProgressForChild(db, {
+      classroomId: report.classroom_id,
+      studentId: report.student_id,
+      periodStart: report.period_start,
+      periodEnd,
+      reportingPeriod: "end_of_term",
+    });
+    const withSen = sen && withSenSection(sections, sectionMeta, sen, "end_of_term");
+    if (withSen) ({ sections, sectionMeta } = withSen);
     ({ sections, sectionMeta } = separateSenSections(sections, sectionMeta));
   }
   return { sections, section_meta: sectionMeta };

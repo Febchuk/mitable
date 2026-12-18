@@ -1205,6 +1205,20 @@ export function ReportDetail({
                 onCancelDrafting={cancelDraftGeneration}
                 onAcceptGhostEdit={acceptGhostEditOnSection}
                 onDismissGhostEdit={dismissGhostEditOnSection}
+                senMarkingMissing={
+                  report.senMarkingMissing && report.status !== "sent"
+                    ? {
+                        href: isAdmin ? null : "/app/progress",
+                        deadline: report.periodEnd
+                          ? new Date(`${report.periodEnd}T00:00:00`).toLocaleDateString("en-GB", {
+                              day: "numeric",
+                              month: "long",
+                              year: "numeric",
+                            })
+                          : null,
+                      }
+                    : null
+                }
               />
             </div>
             {viewMode === "preview" && <PdfPreviewPane data={pdfData} />}

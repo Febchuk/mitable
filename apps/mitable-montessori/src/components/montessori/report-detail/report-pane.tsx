@@ -55,6 +55,11 @@ type ReportPaneProps = {
   onDismissGhostEdit?: (sectionId: string) => void;
   /** Present a finished report without letting anyone change it. */
   readOnly?: boolean;
+  /**
+   * The child has SEN support but no SEN progress marked for this report's
+   * period. `href` links to where it can be marked (null hides the link).
+   */
+  senMarkingMissing?: { href: string | null; deadline: string | null } | null;
   /** Replaces the read-only results table, e.g. with an editor for the saved scores. */
   renderExamGrades?: (args: {
     heading: string;
@@ -84,6 +89,7 @@ export function ReportPane({
   onDismissGhostEdit,
   readOnly = false,
   renderExamGrades,
+  senMarkingMissing = null,
 }: ReportPaneProps) {
   const brand = getSchoolBranding(schoolName);
   const logoSrc = detail.templateLogoUrl || brand?.logoPath || null;
@@ -160,6 +166,26 @@ export function ReportPane({
   const pane = (
     <main className="rd-pane rd-report-pane">
       <div className="rd-report-scroll scroll-quiet">
+        {senMarkingMissing && !readOnly ? (
+          <div className="rd-sen-banner" role="note">
+            <p>
+              {studentName ? `${studentName} has` : "This child has"} SEN support, but no SEN
+              progress has been marked for this term, so the report has no SEN section.
+              {senMarkingMissing.deadline
+                ? ` Only marks dated on or before ${senMarkingMissing.deadline}, the end of the term, appear on this report.`
+                : null}
+            </p>
+            {senMarkingMissing.href ? (
+              <a href={senMarkingMissing.href} className="rd-sen-banner-link">
+                Mark SEN progress
+              </a>
+            ) : (
+              <p className="rd-sen-banner-hint">
+                The class teacher can mark it on the Progress page.
+              </p>
+            )}
+          </div>
+        ) : null}
         <article className="rd-report-paper">
           {logoSrc ? (
             <img src={logoSrc} alt={brand?.name || schoolName || ""} className="rd-report-logo" />

@@ -2,6 +2,7 @@ import { elementaryGradeSnapshot } from "@/lib/reports/elementary-grade-snapshot
 import { attendanceSnapshot } from "@/lib/reports/attendance-snapshot";
 import { termProgressSnapshot } from "@/lib/reports/term-progress-snapshot";
 import { templateLayoutSnapshot } from "@/lib/reports/template-layout";
+import { senProgressForChild } from "@/lib/reports/default-template";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { getCurrentUserContext } from "@/lib/app/active-classroom";
 import type { SectionMeta } from "@/lib/report-templates/sections";
@@ -108,6 +109,11 @@ export type ReportDetail = ReportListRow & {
    * with action_type="submitted".
    */
   hasBeenSubmitted: boolean;
+  /**
+   * An unsent end-of-term report for a child with SEN support whose SEN
+   * progress has not been marked for the term. The editor shows a banner.
+   */
+  senMarkingMissing?: boolean;
 };
 
 type ReportsRow = {
@@ -503,6 +509,17 @@ export async function getReport(id: string): Promise<ReportDetail | null> {
     const attendance = await attendanceSnapshot(supabase, row);
     if (attendance) row = { ...row, ...attendance };
   }
+  let senMarkingMissing = false;
+  if (row.status !== "sent" && row.report_type === "major" && row.period_start && row.period_end) {
+    const sen = await senProgressForChild(supabase, {
+      classroomId: row.classroom_id,
+      studentId: row.student_id,
+      periodStart: row.period_start,
+      periodEnd: row.period_end,
+      reportingPeriod: "end_of_term",
+    }).catch(() => null);
+    senMarkingMissing = !!sen && sen.rows.length === 0;
+  }
   const tplJoin = row.report_templates;
   const reportSectionMeta = (row.section_meta as SectionMeta | null) ?? {};
   const joinedTemplateMeta: SectionMeta =
@@ -552,5 +569,6 @@ export async function getReport(id: string): Promise<ReportDetail | null> {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     hasBeenSubmitted: (priorSubmissionCount ?? 0) > 0,
+    senMarkingMissing,
   };
 }
