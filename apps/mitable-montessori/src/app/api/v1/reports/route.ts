@@ -453,7 +453,24 @@ export async function POST(req: Request) {
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle()
-      : { data: null };
+      : input.kind === "Major" && termId
+        ? // Whole-class writing opens each child's end-of-term report from the
+          // editor; a second start for the same child and term reopens the draft.
+          await supabase
+            .from("reports")
+            .select(
+              "id, student_id, classroom_id, report_date, period_end, sections, section_meta, section_guidance"
+            )
+            .eq("student_id", input.childId)
+            .eq("classroom_id", reportClassroomId)
+            .eq("report_type", "major")
+            .eq("term_id", termId)
+            .eq("created_by_user_id", auth.user.userId)
+            .in("status", ["draft", "changes_requested"])
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle()
+        : { data: null };
 
   if (reusable) {
     if (input.kind === "Daily" && isToddlerClassroomCode(reportClassroom?.code)) {

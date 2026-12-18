@@ -38,6 +38,7 @@ export function ReportTopBar({
   actionBusy = false,
   downloadBusy = false,
   viewModeSlot,
+  childSwitcherSlot,
   hideActions = false,
   onPrint,
   onDownloadPdf,
@@ -61,6 +62,8 @@ export function ReportTopBar({
   downloadBusy?: boolean;
   /** Optional segmented toggle rendered left of the action buttons. Used for the Editor/Preview PDF switch. */
   viewModeSlot?: React.ReactNode;
+  /** Optional class child dropdown (Daily / End-of-term), shown beside "All reports". */
+  childSwitcherSlot?: React.ReactNode;
   /** When true, suppresses the inline action button row (Save/Send/Approve/Delete). The rail-view owns these via its action rail + modals; we keep the view-mode toggle so the editor/preview switch still works. */
   hideActions?: boolean;
   onPrint?: () => void;
@@ -92,6 +95,7 @@ export function ReportTopBar({
           </Link>
         ) : null}
       </div>
+      {childSwitcherSlot}
 
       <div className="rd-page-header-row">
         <div className="rd-page-header-left">

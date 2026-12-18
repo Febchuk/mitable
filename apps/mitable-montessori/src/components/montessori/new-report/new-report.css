@@ -22,7 +22,10 @@
   letter-spacing: -0.005em;
   line-height: 1.2;
   cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease,
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease,
     box-shadow 180ms ease;
 }
 .nr-trigger:hover {
@@ -44,25 +47,52 @@
 
 /* ---------- Animations ---------- */
 @keyframes nr-slide-in-right {
-  from { transform: translateX(24px); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 @keyframes nr-slide-up-sheet {
-  from { transform: translateY(28px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
 }
 @keyframes nr-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 @keyframes nr-pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(196, 106, 79, 0.55); }
-  70% { box-shadow: 0 0 0 18px rgba(196, 106, 79, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(196, 106, 79, 0); }
+  0% {
+    box-shadow: 0 0 0 0 rgba(196, 106, 79, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 18px rgba(196, 106, 79, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(196, 106, 79, 0);
+  }
 }
 @keyframes nr-wave-bar {
-  0%, 100% { transform: scaleY(0.35); }
-  50% { transform: scaleY(1); }
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 
 /* ---------- Scrim ---------- */
@@ -278,7 +308,9 @@
   border: 1px solid var(--color-border);
   border-radius: 14px;
   background: var(--color-canvas);
-  transition: border-color 140ms ease, box-shadow 180ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms ease;
 }
 .nr-picker:focus-within {
   border-color: var(--color-terracotta);
@@ -432,7 +464,9 @@
   border-radius: 12px;
   background: var(--color-surface);
   flex-shrink: 0;
-  transition: border-color 140ms ease, box-shadow 180ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms ease;
 }
 .nr-child-list-search:focus-within {
   border-color: var(--color-terracotta);
@@ -480,11 +514,26 @@
   flex-shrink: 0;
   letter-spacing: 0.02em;
 }
-.nr-av.nr-clay { background: var(--color-clay-soft); color: var(--color-terracotta-deep); }
-.nr-av.nr-sage { background: var(--color-sage-soft); color: var(--color-sage-deep); }
-.nr-av.nr-butter { background: var(--color-butter-soft); color: var(--color-butter-deep); }
-.nr-av.nr-blue { background: var(--color-dusty-blue-soft); color: #33526e; }
-.nr-av.nr-terracotta { background: var(--color-terracotta-soft); color: var(--color-terracotta-deep); }
+.nr-av.nr-clay {
+  background: var(--color-clay-soft);
+  color: var(--color-terracotta-deep);
+}
+.nr-av.nr-sage {
+  background: var(--color-sage-soft);
+  color: var(--color-sage-deep);
+}
+.nr-av.nr-butter {
+  background: var(--color-butter-soft);
+  color: var(--color-butter-deep);
+}
+.nr-av.nr-blue {
+  background: var(--color-dusty-blue-soft);
+  color: #33526e;
+}
+.nr-av.nr-terracotta {
+  background: var(--color-terracotta-soft);
+  color: var(--color-terracotta-deep);
+}
 
 /* ---------- Type cards (3 across on desktop, stacked on mobile) ---------- */
 .nr-types {
@@ -499,7 +548,10 @@
   padding: 14px 14px 12px;
   text-align: left;
   position: relative;
-  transition: border-color 140ms ease, box-shadow 180ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms ease,
+    background 140ms ease;
   cursor: pointer;
   font-family: inherit;
   color: inherit;
@@ -592,7 +644,10 @@
   display: grid;
   place-items: center;
   margin-top: 8px;
-  transition: border-color 140ms ease, box-shadow 180ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 180ms ease,
+    background 140ms ease;
 }
 .nr-incident-mic--active {
   border-color: var(--color-terracotta);
@@ -657,7 +712,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: border-color 140ms ease, background 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
 }
 .nr-opt-card.nr-filled {
   border-style: solid;
@@ -918,10 +975,22 @@
   display: grid;
   place-items: center;
 }
-.nr-tpl-icon.nr-clay { background: var(--color-clay-soft); color: var(--color-terracotta-deep); }
-.nr-tpl-icon.nr-butter { background: var(--color-butter-soft); color: var(--color-butter-deep); }
-.nr-tpl-icon.nr-blue { background: var(--color-dusty-blue-soft); color: var(--color-dusty-blue); }
-.nr-tpl-icon.nr-sage { background: var(--color-sage-soft); color: var(--color-sage-deep); }
+.nr-tpl-icon.nr-clay {
+  background: var(--color-clay-soft);
+  color: var(--color-terracotta-deep);
+}
+.nr-tpl-icon.nr-butter {
+  background: var(--color-butter-soft);
+  color: var(--color-butter-deep);
+}
+.nr-tpl-icon.nr-blue {
+  background: var(--color-dusty-blue-soft);
+  color: var(--color-dusty-blue);
+}
+.nr-tpl-icon.nr-sage {
+  background: var(--color-sage-soft);
+  color: var(--color-sage-deep);
+}
 .nr-tpl-name {
   font-weight: 600;
   font-size: 13px;
@@ -1075,7 +1144,10 @@
   border-radius: 999px;
   background: var(--color-border-strong);
   opacity: 0.55;
-  transition: width 160ms ease, opacity 160ms ease, background 160ms ease;
+  transition:
+    width 160ms ease,
+    opacity 160ms ease,
+    background 160ms ease;
 }
 .nr-dot-rail .nr-dot.nr-done {
   opacity: 1;
@@ -1892,4 +1964,43 @@
   flex-direction: column;
   gap: 10px;
   padding: 4px 0 8px;
+}
+
+/* Whole-class start: creating the first report can take a while. */
+.nr-starting {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 16px 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.nr-starting-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.nr-starting-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--color-ink-muted);
+}
+.nr-starting-spin {
+  flex-shrink: 0;
+  margin-top: 1px;
+  animation: nr-spin 900ms linear infinite;
+}
+@keyframes nr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nr-starting-spin {
+    animation: none;
+  }
 }

@@ -58,6 +58,9 @@ export type ReportListRow = {
   reportDate: string | null;
   periodStart: string | null;
   periodEnd: string | null;
+  /** End-of-term reports: the school term (groups the Reports folders). */
+  termId?: string | null;
+  termName?: string | null;
   status:
     | "draft"
     | "submitted_for_review"
@@ -145,6 +148,7 @@ type ReportsRow = {
     school_id: string;
   } | null;
   classrooms: { id: string; name: string | null } | null;
+  school_terms?: { name: string | null } | null;
   report_templates: { logo_url: string | null; school_id: string; section_meta: unknown } | null;
   users: {
     first_name: string | null;
@@ -168,7 +172,7 @@ function teacherDisplayName(user: ReportsRow["users"]): string | null {
 }
 
 const REPORT_LIST_SELECT =
-  "id, student_id, classroom_id, report_type, report_date, period_start, period_end, status, title, ai_score, ai_flags, ai_reasoning, ai_scored_at, created_at, updated_at, students!inner(id, first_name, last_name, preferred_name, school_id), classrooms(id, name)";
+  "id, student_id, classroom_id, report_type, report_date, period_start, period_end, status, title, ai_score, ai_flags, ai_reasoning, ai_scored_at, created_at, updated_at, term_id, school_terms(name), students!inner(id, first_name, last_name, preferred_name, school_id), classrooms(id, name)";
 
 async function fetchReviewerReportIds(
   supabase: MontessoriSupabase,
@@ -243,6 +247,8 @@ export async function listReports(opts?: { classroomIds?: string[] }): Promise<R
     reportDate: row.report_date,
     periodStart: row.period_start,
     periodEnd: row.period_end,
+    termId: row.term_id,
+    termName: row.school_terms?.name ?? null,
     status: row.status,
     title: row.title,
     aiScore: row.ai_score,

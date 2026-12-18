@@ -42,11 +42,8 @@ it.each(["desktop", "mobile"])(
     const onSubmit = vi.fn();
     if (view === "desktop") {
       render(<NewReportModal {...props} onSubmit={onSubmit} />);
-      fireEvent.click(screen.getByRole("button", { name: /Ada Test/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     } else {
       render(<NewReportMobile {...props} onSubmit={onSubmit} />);
-      fireEvent.click(screen.getByRole("button", { name: /Ada Test/ }));
     }
     fireEvent.click(screen.getByRole("radio", { name: /^End-of-term/ }));
     expect(onSubmit).not.toHaveBeenCalled();
@@ -57,7 +54,8 @@ it.each(["desktop", "mobile"])(
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith(
       expect.objectContaining({
-        childId: "child",
+        // Whole-class start: the editor opens on the first child.
+        childId: null,
         kind: "Major",
         termId: FUTURE,
         templateId: "__builtin:major",

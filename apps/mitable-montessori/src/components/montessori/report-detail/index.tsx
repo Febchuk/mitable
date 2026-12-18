@@ -18,6 +18,7 @@ import {
 } from "@/lib/capture/draft-capture-storage";
 import { useUiLocale } from "@/lib/hooks/use-ui-locale";
 import { startNavigationFeedback } from "@/lib/navigation-feedback";
+import { ClassChildSwitcher } from "./class-child-switcher";
 import type { SectionMeta } from "@/lib/report-templates/sections";
 import {
   fieldPayloadToReadableText,
@@ -265,6 +266,7 @@ export function ReportDetail({
    * `fullscreen` — chat owns the screen with a back link (the mobile `/chat` route).
    */
   chatMode = "dock",
+  showClassSwitcher = false,
 }: {
   report: ReportDetailRow;
   /** Where "All reports" and post-delete navigation go (`/admin/reports` for admin). */
@@ -295,6 +297,8 @@ export function ReportDetail({
   /** Called after server-side mutations so the parent can refresh without a full page reload. */
   onReportChanged?: () => void;
   chatMode?: "dock" | "fullscreen";
+  /** Full-page editor only: dropdown of the class for Daily / End-of-term reports. */
+  showClassSwitcher?: boolean;
 }) {
   const isAdmin = isAdminProp || variant === "admin";
   const router = useRouter();
@@ -1068,6 +1072,12 @@ export function ReportDetail({
     [isDirty, isSaving, router]
   );
 
+  /** Before the class dropdown opens another child: write any queued edits. */
+  const saveBeforeLeaving = React.useCallback(async () => {
+    await flushPendingSave();
+    return !pendingSaveRef.current;
+  }, [flushPendingSave]);
+
   const handleBackClick = React.useCallback(
     () => guardedNavigate(backToReportsHref),
     [guardedNavigate, backToReportsHref]
@@ -1125,6 +1135,17 @@ export function ReportDetail({
             actionBusy={actionBusy}
             downloadBusy={downloadBusy}
             viewModeSlot={<ViewModeToggle value={viewMode} onChange={setViewMode} />}
+            childSwitcherSlot={
+              showClassSwitcher &&
+              (report.reportType === "daily" || report.reportType === "major") ? (
+                <ClassChildSwitcher
+                  reportId={report.id}
+                  studentId={report.studentId}
+                  reportHref={(id) => `${backToReportsHref}/${id}`}
+                  saveBeforeLeaving={saveBeforeLeaving}
+                />
+              ) : undefined
+            }
             hideActions={hideTopBarActions}
             onPrint={handlePrint}
             onDownloadPdf={() => void handleDownloadPdf()}

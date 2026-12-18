@@ -18,3 +18,7 @@ Use [conversation-learnings](../skills/conversation-learnings/SKILL.md) to maint
 
 - **Explicit product decision (16 December):** The end-of-term review overview shows only four counts: students, need review, published and no report. Keep the titles and attendance refresh available as a secondary action, not as setup guidance in the overview. See [review desk verification](quality/tlp-end-of-term-review-redesign-2026-12-16.md).
 - **Explicit product decision (16 December):** Keep class, term, and Search together on the actual end-of-term review page before and after results appear. A preview that opens straight into results does not verify the search journey or its loading state.
+
+## TLP whole-class report writing — 18 December 2026
+
+- **Explicit product decision (Mikun, 18 December):** Teachers write reports for the whole class at once. "New report" starts with the report type; Daily and End-of-term open the editor, and a child dropdown there switches between children. A child with nothing written opens a fresh report prefilled from progress; edits autosave under that child. Incident, SEN and Project letters still pick one child. See [whole-class writing evidence](quality/tlp-whole-class-report-writing-2026-12-18.md).
