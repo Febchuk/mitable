@@ -57,7 +57,10 @@ export type TermReviewService = {
     termId: string;
     comment: string | null;
   }): Promise<void>;
-  refreshHeader(classroomId: string, termId: string): Promise<{ updated: number; skipped: number }>;
+  refreshHeader(
+    classroomId: string,
+    termId: string
+  ): Promise<{ updated: number; skipped: number; keptEdited?: number }>;
   loadChangelog(input: {
     reportId: string;
     studentId: string;
@@ -155,7 +158,11 @@ export const httpTermReviewService: TermReviewService = {
       body: JSON.stringify({ classroomId, termId }),
     });
     const result = await readJson(response);
-    return { updated: Number(result.updated ?? 0), skipped: Number(result.skipped ?? 0) };
+    return {
+      updated: Number(result.updated ?? 0),
+      skipped: Number(result.skipped ?? 0),
+      keptEdited: Number(result.keptEdited ?? 0),
+    };
   },
 
   async loadChangelog(input) {

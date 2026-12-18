@@ -1017,6 +1017,7 @@ it("titles end-of-term reports with the session and term and adds up attendance 
   expect(text).toContain("School days this term: 62");
   expect((report.section_meta as Record<string, unknown>).Attendance).toEqual({
     type: "manual_text",
+    autoHtml: "Present: 39 days<br>Absent: 23 days<br>School days this term: 62",
   });
 });
 it("leaves the session out of the title and counts marked days until an admin sets them", async () => {

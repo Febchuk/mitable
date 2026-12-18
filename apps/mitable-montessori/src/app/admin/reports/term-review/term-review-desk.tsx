@@ -252,6 +252,10 @@ export function TermReviewDesk({
       ToastBus.push({
         message: `Updated ${result.updated} report${result.updated === 1 ? "" : "s"}${
           result.skipped ? `. ${result.skipped} changed meanwhile; try again.` : "."
+        }${
+          result.keptEdited
+            ? ` Kept hand-written attendance on ${result.keptEdited} report${result.keptEdited === 1 ? "" : "s"}.`
+            : ""
         }`,
       });
       await load(data.classroom.id, data.term.id);

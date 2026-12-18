@@ -128,6 +128,7 @@ async function applyTransition(
     const attendance = await attendanceSnapshot(ctx.supabase, {
       ...report,
       sections: (update.sections ?? report.sections) as typeof report.sections,
+      section_meta: (update.section_meta ?? report.section_meta) as typeof report.section_meta,
     });
     if (attendance) Object.assign(update, attendance);
   }

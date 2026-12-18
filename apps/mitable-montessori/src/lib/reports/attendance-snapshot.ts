@@ -1,35 +1,32 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { ATTENDANCE_HEADING, isGeneratedAttendanceHtml } from "./end-of-term-header";
+import type { SectionMeta } from "@/lib/report-templates/sections";
+import {
+  ATTENDANCE_HEADING,
+  attendanceAutoHtml,
+  attendanceEditedByPerson,
+  attendanceHtml,
+  withAttendanceSection,
+} from "./end-of-term-header";
 import { endOfTermHeader } from "./end-of-term-header-server";
 import { plainTextToReportParagraphHtml } from "./template-field-payload";
 
 type Section = { id: string; heading: string; paragraphs: { id: string; html: string }[] };
 
-/**
- * Bring an unsent end-of-term report's Attendance section up to date with the attendance
- * marked so far. The section is written when the report is created, so without this it froze
- * at that day's counts while teachers kept marking attendance for the rest of the term.
- * Leaves the section alone when someone rewrote it, and does nothing when the report has no
- * Attendance section (for example, a teacher removed it).
- */
-export async function attendanceSnapshot(
-  db: SupabaseClient,
-  report: {
-    report_type: string;
-    term_id?: string | null;
-    student_id: string;
-    classroom_id: string;
-    sections: Section[] | null;
-  }
-): Promise<{ sections: Section[] } | null> {
-  if (report.report_type !== "major" || !report.term_id) return null;
-  const sections = report.sections ?? [];
-  const index = sections.findIndex((section) => section.heading === ATTENDANCE_HEADING);
-  if (index < 0) return null;
-  const current = sections[index];
-  const currentHtml = current.paragraphs.map((p) => p.html).join("<br>");
-  if (!isGeneratedAttendanceHtml(currentHtml)) return null;
+type ReportForAttendance = {
+  report_type: string;
+  term_id?: string | null;
+  student_id: string;
+  classroom_id: string;
+  sections: Section[] | null;
+  section_meta: SectionMeta | null;
+};
 
+/** The attendance text the app would write for this report today, or null. */
+async function currentAttendanceText(
+  db: SupabaseClient,
+  report: ReportForAttendance
+): Promise<string | null> {
+  if (report.report_type !== "major" || !report.term_id) return null;
   const { data: room, error } = await db
     .from("classrooms")
     .select("school_id")
@@ -42,17 +39,57 @@ export async function attendanceSnapshot(
     studentId: report.student_id,
     termId: report.term_id,
   });
-  if (!header) return null;
-  const html = plainTextToReportParagraphHtml(header.attendanceText);
-  if (html === currentHtml) return null;
+  return header ? header.attendanceText : null;
+}
+
+/**
+ * Bring an unsent end-of-term report's Attendance section up to date with the attendance
+ * marked so far, but only while it still reads exactly what the app last wrote. Once a
+ * teacher or admin changes the text (for example to correct days that were never marked),
+ * it is theirs and is never refreshed. Also does nothing when the section was removed.
+ */
+export async function attendanceSnapshot(
+  db: SupabaseClient,
+  report: ReportForAttendance
+): Promise<{ sections: Section[]; section_meta: SectionMeta } | null> {
+  if (report.report_type !== "major" || !report.term_id) return null;
+  if (attendanceHtml(report.sections) === null) return null;
+  if (attendanceEditedByPerson(report.sections, report.section_meta)) return null;
+  const text = await currentAttendanceText(db, report);
+  if (text === null || plainTextToReportParagraphHtml(text) === attendanceHtml(report.sections))
+    return null;
+  const next = withAttendanceSection(
+    report.sections ?? [],
+    report.section_meta ?? {},
+    report.term_id,
+    text
+  );
+  return { sections: next.sections, section_meta: next.sectionMeta };
+}
+
+/**
+ * When an editor saves a report, decide what the app should remember about its Attendance
+ * section. The editor shows the refreshed attendance, so a save can carry the app's own
+ * up-to-date text back: that is still the app's, so its record moves with it. Any other
+ * change is a person's edit, and the record is left behind so the app stops refreshing.
+ * Returns new section_meta to save, or null when nothing needs to change.
+ */
+export async function attendanceMetaAfterSave(
+  db: SupabaseClient,
+  report: ReportForAttendance,
+  incomingSections: Section[]
+): Promise<SectionMeta | null> {
+  const before = attendanceHtml(report.sections);
+  const after = attendanceHtml(incomingSections);
+  const auto = attendanceAutoHtml(report.section_meta);
+  if (after === null || after === before || auto === null || auto === after) return null;
+  // Only a section the app still owned can carry the app's refreshed text.
+  if (before !== auto) return null;
+  const text = await currentAttendanceText(db, report);
+  const html = text === null ? null : plainTextToReportParagraphHtml(text);
+  if (html === null || html !== after) return null;
   return {
-    sections: sections.map((section, i) =>
-      i === index
-        ? {
-            ...section,
-            paragraphs: [{ id: section.paragraphs[0]?.id ?? `${section.id}-value`, html }],
-          }
-        : section
-    ),
+    ...(report.section_meta ?? {}),
+    [ATTENDANCE_HEADING]: { type: "manual_text", autoHtml: html },
   };
 }
